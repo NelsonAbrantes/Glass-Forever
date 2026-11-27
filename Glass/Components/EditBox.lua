@@ -29,6 +29,7 @@ end
 local EditBoxMixin = {}
 
 local LINE_ALPHA = 0.8 -- the Minimal style's line under the box
+local LINE_HEIGHT = 2 -- its thickness (1 was easy to miss)
 
 ---
 -- The look of the box, from the Edit box options:
@@ -240,12 +241,12 @@ function EditBoxMixin:Init(parent)
   -- "Minimal" style line under the box, in two halves so it fades at both ends
   self.lineLeft = self:CreateTexture(nil, "BORDER")
   self.lineLeft:SetColorTexture(1, 1, 1, 1)
-  self.lineLeft:SetHeight(1)
+  self.lineLeft:SetHeight(LINE_HEIGHT)
   self.lineLeft:SetPoint("BOTTOMLEFT")
   self.lineLeft:SetPoint("BOTTOMRIGHT", self, "BOTTOM")
   self.lineRight = self:CreateTexture(nil, "BORDER")
   self.lineRight:SetColorTexture(1, 1, 1, 1)
-  self.lineRight:SetHeight(1)
+  self.lineRight:SetHeight(LINE_HEIGHT)
   self.lineRight:SetPoint("BOTTOMLEFT", self, "BOTTOM")
   self.lineRight:SetPoint("BOTTOMRIGHT")
 
