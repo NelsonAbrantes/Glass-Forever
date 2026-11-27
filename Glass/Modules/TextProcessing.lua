@@ -334,6 +334,115 @@ local function RememberWho()
   end
 end
 
+---
+-- The players nobody showed yet (strangers in Trade, General...): asked with
+-- a hidden /who, one at a time. The game allows a /who only on a key press
+-- or a click, and not too often: one each WHO_GAP seconds, on your next
+-- key or click. Its answer in the chat is hidden, and its level kept for
+-- KEEP_FOR (also after a reload: Core.db.global.chatLevels).
+local WHO_GAP = 6
+local KEEP_FOR = 8 * 3600
+local WAIT_ANSWER = 4
+local QUEUE_MAX = 30
+local whoQueue, whoAsked, whoPending, whoLast = {}, {}, nil, 0
+
+local function Kept()
+  local kept = Core.db.global.chatLevels
+  if not kept then
+    kept = {}
+    Core.db.global.chatLevels = kept
+  end
+  return kept
+end
+
+-- The levels kept from before (the old ones dropped), once
+local keptLoaded = false
+local function LoadKept()
+  if keptLoaded then return end
+  keptLoaded = true
+  local kept, now = Kept(), time()
+  for name, one in pairs(kept) do
+    if type(one) ~= "table" or now - (one[2] or 0) > KEEP_FOR then
+      kept[name] = nil
+    elseif not levels[name] then
+      levels[name] = one[1]
+    end
+  end
+end
+
+-- A player in the chat with no level known: to ask about
+local function AskLevel(name)
+  if not Clean(name) or levels[name] or whoAsked[name] then return end
+  if _G.IsInInstance and select(2, _G.IsInInstance()) ~= "none" then return end
+  whoAsked[name] = true
+  whoQueue[#whoQueue + 1] = name
+  -- (the newest ones matter more: the oldest dropped)
+  if #whoQueue > QUEUE_MAX then table.remove(whoQueue, 1) end
+end
+
+-- A key press or a click: the next one asked, if it's time
+local function WhoTick()
+  local now = _G.GetTime()
+  if #whoQueue == 0 or now - whoLast < WHO_GAP or _G.InCombatLockdown() then return end
+  -- (not while you look at the Who list yourself)
+  if _G.WhoFrame and _G.WhoFrame:IsVisible() then return end
+  local list = _G.C_FriendList
+  if not (list and list.SendWho) then return end
+  local name
+  repeat
+    name = table.remove(whoQueue)
+  until not name or not levels[name]
+  if not name then return end
+  whoLast = now
+  whoPending = { name = name:match("^([^%-]+)") or name, untilTime = now + WAIT_ANSWER }
+  pcall(list.SendWho, 'n-"'..whoPending.name..'"')
+end
+
+-- The answer to our /who in the chat: its level kept, the lines hidden
+local function WhoFilter(_, _, message)
+  if not whoPending or type(message) ~= "string" or (issecretvalue and issecretvalue(message)) then return false end
+  if _G.GetTime() > whoPending.untilTime then
+    whoPending = nil
+    return false
+  end
+  local found = message:match("^|Hplayer:([^|:]+)")
+  if found then
+    local level = tonumber(message:match("|h:%D*(%d+)"))
+    if level then
+      Remember(found, level)
+      Kept()[found] = { level, time() }
+    end
+    return true
+  end
+  -- ("1 player total": the end of it)
+  if message:match("^%d+ ") then
+    whoPending = nil
+    return true
+  end
+  return false
+end
+
+local whoHooked = false
+local function WatchWho()
+  -- (the keys' frame can't be set up in combat: next time)
+  if whoHooked or _G.InCombatLockdown() then return end
+  whoHooked = true
+  LoadKept()
+  _G.ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", WhoFilter)
+  -- (your clicks in the world and your keys, which go on as they would)
+  if _G.WorldFrame then
+    _G.WorldFrame:HookScript("OnMouseDown", function ()
+      if Core.db.profile.chatLevels then WhoTick() end
+    end)
+  end
+  local keys = CreateFrame("Frame", nil, _G.UIParent)
+  keys:EnableKeyboard(true)
+  keys:SetPropagateKeyboardInput(true)
+  keys:SetScript("OnKeyDown", function ()
+    if Core.db.profile.chatLevels then WhoTick() end
+  end)
+end
+
 local LEVEL_EVENTS = {
   PLAYER_ENTERING_WORLD = RememberGroup,
   GROUP_ROSTER_UPDATE = RememberGroup,
@@ -360,6 +469,7 @@ local function WatchLevels()
     pcall(RememberGroup)
     pcall(RememberGuild)
     pcall(RememberFriends)
+    pcall(WatchWho)
     if _G.C_GuildInfo and _G.C_GuildInfo.GuildRoster and _G.IsInGuild() then _G.C_GuildInfo.GuildRoster() end
   elseif not want and levelEvents then
     levelEvents:UnregisterAllEvents()
@@ -393,6 +503,8 @@ local function nameProcessor(text)
     end
     -- the level in its own brackets, like the channels: "[60] [Aehya]"
     local level = withLevels and LevelText(data)
+    -- (not known: asked with a hidden /who, for their next messages)
+    if withLevels and not level then AskLevel(data:match("^([^:]+)")) end
     local prefix = icons and SenderIcons(data:match("^[^:]*:(%d+)"), size) or ""
     if level then prefix = level.." "..prefix end
     return prefix..open..shown..close
