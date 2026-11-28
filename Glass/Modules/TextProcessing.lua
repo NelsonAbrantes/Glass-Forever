@@ -325,12 +325,33 @@ local function RememberFriends()
   end
 end
 
+local whoPending -- our hidden /who, waiting for its answer (below)
+
 local function RememberWho()
   local list = _G.C_FriendList
   if not (list and list.GetNumWhoResults) then return end
+  local pending = whoPending and _G.GetTime() <= whoPending.untilTime and whoPending
   for i = 1, list.GetNumWhoResults() do
     local info = list.GetWhoInfo(i)
-    if info then Remember(info.fullName, info.level) end
+    if info then
+      Remember(info.fullName, info.level)
+      if pending and info.fullName == pending.name and info.level then
+        Core.db.global.chatLevels = Core.db.global.chatLevels or {}
+        Core.db.global.chatLevels[info.fullName] = { info.level, time() }
+      end
+    end
+  end
+  -- Our /who matched many names ("Bob" also finds "Bobby"...): the game
+  -- put its answer in the Who list and opened it. Closed again, if it
+  -- wasn't open before.
+  -- (whoPending stays: a short answer comes in the chat, to hide there)
+  if pending then
+    if not pending.wasOpen then
+      C_Timer.After(0, function ()
+        local frame = _G.FriendsFrame
+        if frame and frame:IsShown() and not _G.InCombatLockdown() then _G.HideUIPanel(frame) end
+      end)
+    end
   end
 end
 
@@ -344,7 +365,7 @@ local WHO_GAP = 6
 local KEEP_FOR = 8 * 3600
 local WAIT_ANSWER = 4
 local QUEUE_MAX = 30
-local whoQueue, whoAsked, whoPending, whoLast = {}, {}, nil, 0
+local whoQueue, whoAsked, whoLast = {}, {}, 0
 
 local function Kept()
   local kept = Core.db.global.chatLevels
@@ -394,7 +415,9 @@ local function WhoTick()
   until not name or not levels[name]
   if not name then return end
   whoLast = now
-  whoPending = { name = name:match("^([^%-]+)") or name, untilTime = now + WAIT_ANSWER }
+  local friends = _G.FriendsFrame
+  whoPending = { name = name:match("^([^%-]+)") or name, untilTime = now + WAIT_ANSWER,
+    wasOpen = friends and friends:IsShown() }
   pcall(list.SendWho, 'n-"'..whoPending.name..'"')
 end
 
@@ -405,17 +428,17 @@ local function WhoFilter(_, _, message)
     whoPending = nil
     return false
   end
+  -- (a /who line: "[Name]: Level 60 Human Warrior - Zone". Not another line
+  -- starting with a name, "[Name] has come online", that comes meanwhile)
   local found = message:match("^|Hplayer:([^|:]+)")
-  if found then
-    local level = tonumber(message:match("|h:%D*(%d+)"))
-    if level then
-      Remember(found, level)
-      Kept()[found] = { level, time() }
-    end
+  local level = found and tonumber(message:match("|h:%D-(%d+)"))
+  if level then
+    Remember(found, level)
+    Kept()[found] = { level, time() }
     return true
   end
   -- ("1 player total": the end of it)
-  if message:match("^%d+ ") then
+  if #message < 40 and message:match("^%d+ ") then
     whoPending = nil
     return true
   end
@@ -506,7 +529,8 @@ local function nameProcessor(text)
     -- (not known: asked with a hidden /who, for their next messages)
     if withLevels and not level then AskLevel(data:match("^([^:]+)")) end
     local prefix = icons and SenderIcons(data:match("^[^:]*:(%d+)"), size) or ""
-    if level then prefix = level.." "..prefix end
+    -- (the icons first, then the level right before the name)
+    if level then prefix = prefix..level.." " end
     return prefix..open..shown..close
   end))
 end

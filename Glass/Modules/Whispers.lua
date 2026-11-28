@@ -1426,7 +1426,7 @@ local function PlaceEnvelope()
   envelope:SetSize(size + 24, size + 4)
   TextFont(envelope.count, math.max(10, math.floor(size * 0.65)))
 
-  local tabBar = envelope:GetParent()
+  local tabBar = envelope.tabBar
   local chat = _G.GlassFrame or tabBar
   local x, y = Profile().whisperIconOffsetX or 0, Profile().whisperIconOffsetY or 0
   local where = Profile().whisperIconPosition or "barRight"
@@ -1484,6 +1484,17 @@ local function UpdateEnvelope()
     envelope.glow:Hide()
     envelope.icon:SetAlpha(1)
   end
+  -- (Options: kept on screen while unread, out of the tab bar that fades
+  -- and hides; put back in it once read)
+  local tabBar = envelope.tabBar
+  local keep = count > 0 and Profile().whisperIconKeep ~= false
+  local parent = keep and UIParent or tabBar
+  if envelope:GetParent() ~= parent then
+    envelope:SetParent(parent)
+    envelope:SetScale(keep and tabBar:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1)
+    envelope:SetFrameStrata(tabBar:GetFrameStrata())
+    envelope:SetFrameLevel(tabBar:GetFrameLevel() + 5)
+  end
   envelope:SetShown(enabled and #order > 0)
   if list and list:IsShown() then FillList() end
 end
@@ -1491,6 +1502,7 @@ end
 local function CreateEnvelope()
   local tabBar = Core:GetModule("UIManager").dock or UIParent
   envelope = CreateFrame("Button", nil, tabBar)
+  envelope.tabBar = tabBar
   envelope:SetFrameLevel(tabBar:GetFrameLevel() + 5)
   envelope:RegisterForClicks("LeftButtonUp")
 

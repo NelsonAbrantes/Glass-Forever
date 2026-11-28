@@ -142,6 +142,7 @@ Core.defaults = {
     whisperIconAnimation = "shake", -- when a whisper arrives: "shake", "pulse", "bounce", "spin" or "none"
     whisperIconColor = "gold", -- "gold", "whisper", "white" or "silver"
     whisperIconPosition = "barRight", -- "barRight", "barInside", "barLeft", "aboveRight" or "aboveLeft"
+    whisperIconKeep = true, -- stays shown while a whisper is unread, the tab bar faded or not
     whisperIconOffsetX = 0, -- fine adjustment of the envelope, in pixels
     whisperIconOffsetY = 0,
     whisperNameColor = "auto", -- names in the list and the windows: "auto" (gold, class in the chat's look), "gold", "class" or "whisper"

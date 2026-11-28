@@ -554,6 +554,7 @@ local function BuildWhispers(category, layout)
       { "silver", "Silver" },
     }
   end, "Color of the icon when there's nothing new. With new whispers it takes the whisper color and pulses")
+  Checkbox(category, "whisperIconKeep", "Stay shown while unread", "The icon stays on screen while a whisper is unread, also when the tab bar fades out", "whisperIcon")
   Slider(category, "whisperListOpacity", "List background opacity", 0, 1, 0.05, "How dark the background of the list the icon opens is", "whisperIcon")
   Slider(category, "whisperIconOffsetX", "Move left / right", -1500, 1500, 1, "Moves the icon, in pixels (positive = right). Shift + drag the icon to move it with the mouse", "whisperIcon")
   Slider(category, "whisperIconOffsetY", "Move down / up", -1000, 1000, 1, "Moves the icon, in pixels (positive = up). Shift + drag the icon to move it with the mouse", "whisperIcon")
