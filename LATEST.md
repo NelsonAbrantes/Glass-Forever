@@ -1,12 +1,12 @@
-# 1.2.0-forever (2026-11-26)
+# 1.3.0-forever (2026-11-29)
 
 What's new
 
-- Chat bubbles with the Glass look: Glass, Solid, Rounded and Underline styles.
-- Levels: a player's level before their name (Options > Messages).
-- Copy a whisper message with a right click.
-- Lock Window in a separate window's menu.
+- Levels of strangers in Trade and General too.
+- Whisper icon stays shown while a whisper is unread.
+- Thicker line under the chat box.
 
 Bug fixes
 
-- Lighter chat: less work for each message.
+- No more empty duplicate separate windows.
+- The Who window no longer opens by itself.

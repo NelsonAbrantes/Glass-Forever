@@ -12,6 +12,21 @@ local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
 -- luacheck: push ignore 631
 local CHANGELOG = {
   {
+    name = "1.3.0-forever",
+    items = {[[
+What's new
+
+- Levels of strangers in Trade and General too.
+- Whisper icon stays shown while a whisper is unread.
+- Thicker line under the chat box.
+
+Bug fixes
+
+- No more empty duplicate separate windows.
+- The Who window no longer opens by itself.
+]]},
+  },
+  {
     name = "1.2.0-forever",
     items = {[[
 What's new

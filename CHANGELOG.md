@@ -2,6 +2,21 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
+## 1.3.0-forever (2026-11-29)
+
+### Added
+- Levels of strangers (Trade, General...): found with a hidden /who, one every 6 seconds on your next key press or click, its answer hidden from the chat; kept for 8 hours, also after a reload (`TextProcessing.lua`).
+- Whisper icon: stays shown while a whisper is unread (Options > Whisper icon, on by default) (`Whispers.lua`, `OptionsPanel.lua`).
+
+### Changed
+- Levels sit right before the name, after the class and race icons (`TextProcessing.lua`).
+- The line under the chat box is 2 pixels thick (`EditBox.lua`).
+
+### Fixed
+- Separate windows: "Move to New Window" is greyed out in a window that only holds that channel, so no more empty duplicate windows (#3) (`Hyperlinks.lua`).
+- A separate window closed with "Close Window" no longer counts as open (the message filters for separate windows stayed on) (`UIManager.lua`).
+- The Who list (Friends or Looking For Group window) opened by the hidden /who is closed again; other system lines are no longer hidden meanwhile (`TextProcessing.lua`).
+
 ## 1.2.0-forever (2026-11-26)
 
 ### Added
