@@ -39,13 +39,23 @@ function UIManager:OnInitialize()
   }
 end
 
+-- A separate window still open: shown, or minimized to its little bar. (A
+-- window closed with "Close Window" stays out of the chat, hidden, until it's
+-- used again: that one doesn't count.)
+local function OpenSeparate(smf)
+  if not (smf.state and smf.state.detached) then return false end
+  local chatFrame = smf.chatFrame
+  if not chatFrame or chatFrame:IsShown() or chatFrame.minimized then return true end
+  local minimized = chatFrame.GetName and _G[(chatFrame:GetName() or "").."Minimized"]
+  return minimized and minimized:IsShown() or false
+end
+
 -- True for a chat window taken out of the Glass chat (a separate window)
 function UIManager:IsSeparateWindow(chatFrame)
-  for _, smf in pairs(self.state.frames) do
-    if smf.chatFrame == chatFrame then return smf.state and smf.state.detached or false end
-  end
-  for _, smf in pairs(self.state.temporaryFrames) do
-    if smf.chatFrame == chatFrame then return smf.state and smf.state.detached or false end
+  for _, list in ipairs({ self.state.frames, self.state.temporaryFrames }) do
+    for _, smf in pairs(list) do
+      if smf.chatFrame == chatFrame then return OpenSeparate(smf) end
+    end
   end
   return false
 end
@@ -54,7 +64,7 @@ end
 function UIManager:HasSeparateWindow()
   for _, list in ipairs({ self.state.frames, self.state.temporaryFrames }) do
     for _, smf in pairs(list) do
-      if smf.state and smf.state.detached and not smf.state.isCombatLog then return true end
+      if OpenSeparate(smf) and not smf.state.isCombatLog then return true end
     end
   end
   return false

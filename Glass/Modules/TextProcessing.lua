@@ -342,16 +342,18 @@ local function RememberWho()
     end
   end
   -- Our /who matched many names ("Bob" also finds "Bobby"...): the game
-  -- put its answer in the Who list and opened it. Closed again, if it
-  -- wasn't open before.
+  -- put its answer in the Who list and opened it (in the Friends window, or
+  -- in Looking For Group in some game versions). Closed again, if it wasn't
+  -- open before.
   -- (whoPending stays: a short answer comes in the chat, to hide there)
   if pending then
-    if not pending.wasOpen then
-      C_Timer.After(0, function ()
-        local frame = _G.FriendsFrame
-        if frame and frame:IsShown() and not _G.InCombatLockdown() then _G.HideUIPanel(frame) end
-      end)
-    end
+    C_Timer.After(0, function ()
+      if _G.InCombatLockdown() then return end
+      for name, wasOpen in pairs(pending.wasOpen) do
+        local frame = _G[name]
+        if not wasOpen and frame and frame:IsShown() then _G.HideUIPanel(frame) end
+      end
+    end)
   end
 end
 
@@ -366,6 +368,7 @@ local KEEP_FOR = 8 * 3600
 local WAIT_ANSWER = 4
 local QUEUE_MAX = 30
 local whoQueue, whoAsked, whoLast = {}, {}, 0
+local WHO_WINDOWS = { "FriendsFrame", "LFGParentFrame" }
 
 local function Kept()
   local kept = Core.db.global.chatLevels
@@ -407,6 +410,7 @@ local function WhoTick()
   if #whoQueue == 0 or now - whoLast < WHO_GAP or _G.InCombatLockdown() then return end
   -- (not while you look at the Who list yourself)
   if _G.WhoFrame and _G.WhoFrame:IsVisible() then return end
+  if _G.LFGParentFrame and _G.LFGParentFrame:IsVisible() then return end
   local list = _G.C_FriendList
   if not (list and list.SendWho) then return end
   local name
@@ -415,9 +419,14 @@ local function WhoTick()
   until not name or not levels[name]
   if not name then return end
   whoLast = now
-  local friends = _G.FriendsFrame
+  -- (the windows the game may open with the answer: open already or not)
+  local wasOpen = {}
+  for _, frameName in ipairs(WHO_WINDOWS) do
+    local frame = _G[frameName]
+    if frame then wasOpen[frameName] = frame:IsShown() end
+  end
   whoPending = { name = name:match("^([^%-]+)") or name, untilTime = now + WAIT_ANSWER,
-    wasOpen = friends and friends:IsShown() }
+    wasOpen = wasOpen }
   pcall(list.SendWho, 'n-"'..whoPending.name..'"')
 end
 

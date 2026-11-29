@@ -232,9 +232,49 @@ function Hyperlinks:OnEnable()
   local ChatFrameUtil = _G.ChatFrameUtil
   if Menu and Menu.ModifyMenu and MenuUtil and MenuUtil.GetElementText and moveText
     and ChatFrameUtil and ChatFrameUtil.PopOutChat then
-    Menu.ModifyMenu("MENU_CHAT_FRAME_CHANNEL", function (_, rootDescription)
+    -- In a separate window that holds only this one channel (or kind of
+    -- message), "Move to New Window" would move it back into the chat as a
+    -- new tab and leave the window empty, and it could be done again and
+    -- again: there it's greyed out, the channel already has its own window.
+    local function HoldsOne(chatFrame)
+      local count = 0
+      for _, name in pairs(chatFrame.channelList or {}) do
+        if name then count = count + 1 end
+      end
+      for _, kind in pairs(chatFrame.messageTypeList or {}) do
+        -- ("CHANNEL": the game's own mark on windows that show channels)
+        if kind and kind ~= "CHANNEL" then count = count + 1 end
+      end
+      return count <= 1
+    end
+    local function LoneChannel(owner, rootDescription, contextData)
+      local chatFrame = contextData and contextData.chatFrame or owner
+      local ui = Core:GetModule("UIManager", true)
+      if not (chatFrame and ui and ui.IsSeparateWindow and ui:IsSeparateWindow(chatFrame)
+        and HoldsOne(chatFrame) and rootDescription.EnumerateElementDescriptions) then
+        return
+      end
+      for _, description in rootDescription:EnumerateElementDescriptions() do
+        if MenuUtil.GetElementText(description) == moveText and description.SetEnabled then
+          description:SetEnabled(false)
+          if description.SetTooltip then
+            description:SetTooltip(function (tooltip, element)
+              _G.GameTooltip_SetTitle(tooltip, MenuUtil.GetElementText(element))
+              _G.GameTooltip_AddNormalLine(tooltip, "This channel already has its own window.")
+            end)
+          end
+        end
+      end
+    end
+
+    Menu.ModifyMenu("MENU_CHAT_FRAME_CHANNEL", function (owner, rootDescription, contextData)
+      if not self.fromGlass then
+        local ok, problem = pcall(LoneChannel, owner, rootDescription, contextData)
+        if not ok then geterrorhandler()(problem) end
+        return
+      end
       local chatFrame, link = self.clickChatFrame, self.clickLink
-      if not self.fromGlass or not chatFrame or type(link) ~= "string"
+      if not chatFrame or type(link) ~= "string"
         or not rootDescription.EnumerateElementDescriptions then
         return
       end
