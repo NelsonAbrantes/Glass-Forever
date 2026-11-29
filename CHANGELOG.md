@@ -2,7 +2,7 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
-## 1.3.0-forever (2026-11-29)
+## 1.2.1-forever (2026-11-29)
 
 ### Added
 - Levels of strangers (Trade, General...): found with a hidden /who, one every 6 seconds on your next key press or click, its answer hidden from the chat; kept for 8 hours, also after a reload (`TextProcessing.lua`).
