@@ -26,6 +26,11 @@ local function SetShape(texture, file)
   end
 end
 
+-- A number that can be used (not a secret one)
+local function Readable(value)
+  return type(value) == "number" and not (issecretvalue and issecretvalue(value))
+end
+
 local EditBoxMixin = {}
 
 local LINE_ALPHA = 0.8 -- the Minimal style's line under the box
@@ -105,12 +110,16 @@ function EditBoxMixin:CreateEmotePicker()
   button.icon:SetAlpha(0.8)
   self.emoteButton = button
 
-  -- The panel is on the screen, not in the box: clicking it closes the box
-  -- (same reason), and a face chosen opens the box again to write its code
-  local panel = _G.CreateFrame("Frame", "GlassEmotePicker", _G.UIParent)
+  -- The panel lets the clicks through too: while it's open, the box's own
+  -- clickable area reaches over it, so a face is clicked in the box, which
+  -- keeps the focus, and its code is only written in. (The box closed by a
+  -- click elsewhere and opened again by Glass's code, the game's chat counted
+  -- as Glass's for the rest of the session, and in a dungeon opening the
+  -- chat then failed: "ChatFrameEditBox.lua ... secret number value, tainted
+  -- by Glass". Opening or focusing the box is left to the game.)
+  local panel = _G.CreateFrame("Frame", nil, self)
   panel:SetFrameStrata("DIALOG")
-  table.insert(_G.UISpecialFrames, "GlassEmotePicker") -- Escape closes it
-  panel:EnableMouse(true)
+  panel:EnableMouse(false)
   local rows = math.ceil(#picks / PICKER_COLUMNS)
   panel:SetSize(PICKER_COLUMNS * PICKER_CELL + PICKER_PAD * 2, rows * PICKER_CELL + PICKER_PAD * 2)
   panel:SetPoint("BOTTOMRIGHT", button, "TOPRIGHT", PICKER_PAD, 8)
@@ -124,35 +133,66 @@ function EditBoxMixin:CreateEmotePicker()
   SetShape(panelBorder, "tabBorder")
   panelBorder:SetVertexColor(Colors.apache.r, Colors.apache.g, Colors.apache.b, 0.6)
 
-  local icons = {}
+  local icons, cells = {}, {}
   for i, pick in ipairs(picks) do
-    local cell = _G.CreateFrame("Button", nil, panel)
+    local cell = _G.CreateFrame("Frame", nil, panel)
     cell:SetSize(PICKER_CELL, PICKER_CELL)
     cell:SetPoint("TOPLEFT", PICKER_PAD + ((i - 1) % PICKER_COLUMNS) * PICKER_CELL,
       -PICKER_PAD - math.floor((i - 1) / PICKER_COLUMNS) * PICKER_CELL)
-    local highlight = cell:CreateTexture(nil, "HIGHLIGHT")
+    cell:EnableMouse(false)
+    local highlight = cell:CreateTexture(nil, "OVERLAY")
     highlight:SetAllPoints()
     highlight:SetColorTexture(1, 1, 1, 0.12)
+    highlight:Hide()
+    cell.highlight, cell.code = highlight, pick[2]
     local icon = cell:CreateTexture(nil, "ARTWORK")
     icon:SetSize(PICKER_ICON, PICKER_ICON)
     icon:SetPoint("CENTER")
     icons[i] = icon
-    cell:SetScript("OnClick", function ()
-      panel:Hide()
-      if not self:IsShown() then
-        local Activate = (_G.ChatFrameUtil and _G.ChatFrameUtil.ActivateChat) or _G.ChatEdit_ActivateChat
-        if Activate then Activate(self) else self:Show() end
-      end
-      self:SetFocus()
-      self:Insert(pick[2].." ")
-    end)
-    cell:SetScript("OnEnter", function ()
-      _G.GameTooltip:SetOwner(cell, "ANCHOR_TOP")
-      _G.GameTooltip:SetText(pick[2])
-      _G.GameTooltip:Show()
-    end)
-    cell:SetScript("OnLeave", function () _G.GameTooltip:Hide() end)
+    cells[i] = cell
   end
+
+  -- The face under the mouse, lit, with its code in a tooltip (the cells
+  -- take no mouse: looked for while the panel is open only)
+  local hovered
+  local function Hover(cell)
+    if cell == hovered then return end
+    if hovered then hovered.highlight:Hide() end
+    hovered = cell
+    if cell then
+      cell.highlight:Show()
+      _G.GameTooltip:SetOwner(cell, "ANCHOR_TOP")
+      _G.GameTooltip:SetText(cell.code)
+      _G.GameTooltip:Show()
+    else
+      _G.GameTooltip:Hide()
+    end
+  end
+  local function CellUnderMouse()
+    for _, cell in ipairs(cells) do
+      if cell:IsMouseOver() then return cell end
+    end
+  end
+  panel:SetScript("OnUpdate", function () Hover(CellUnderMouse()) end)
+
+  -- The box's clickable area over the panel while it's open, and where the
+  -- text cursor was (a click there moves it)
+  local insets
+  panel:SetScript("OnShow", function ()
+    panel.cursor = self:GetCursorPosition()
+    insets = { self:GetHitRectInsets() }
+    local reach = panel:GetHeight() + 16
+    local ok, top, boxTop = pcall(function () return panel:GetTop(), self:GetTop() end)
+    if ok and Readable(top) and Readable(boxTop) and top > boxTop then reach = top - boxTop end
+    self:SetHitRectInsets(insets[1] or 0, insets[2] or 0, -reach, insets[4] or 0)
+  end)
+  panel:SetScript("OnHide", function ()
+    Hover(nil)
+    if insets then
+      self:SetHitRectInsets(insets[1] or 0, insets[2] or 0, insets[3] or 0, insets[4] or 0)
+      insets = nil
+    end
+  end)
 
   -- The faces in the chosen style; no button with emotes off
   local function Refresh()
@@ -177,11 +217,21 @@ function EditBoxMixin:CreateEmotePicker()
   hookScript(self, "OnMouseUp", function ()
     if button:IsShown() and button:IsMouseOver() then
       panel:SetShown(not panel:IsShown())
+      return
+    end
+    -- (a face: its code written where the cursor was)
+    local cell = panel:IsShown() and CellUnderMouse()
+    if cell then
+      local cursor = panel.cursor
+      panel:Hide()
+      if cursor then self:SetCursorPosition(cursor) end
+      self:Insert(cell.code.." ")
     end
   end)
-  -- Sending the message closes it too
+  -- Sending the message closes it too, and the box going away
   hookScript(self, "OnEnterPressed", function () panel:Hide() end)
   hookScript(self, "OnEscapePressed", function () panel:Hide() end)
+  hookScript(self, "OnHide", function () panel:Hide() end)
 
   Core:Subscribe(UPDATE_CONFIG, function (key)
     if key == "emoteStyle" or key == "emoteButton" then Refresh() end
@@ -385,6 +435,12 @@ end
 -- line put in the box by an addon can't do what the game protects
 -- (ADDON_ACTION_FORBIDDEN on Enter). Every other line comes back (/reload,
 -- /dance...). The game's own Alt + arrows still bring them all back.
+-- Commands with something after them ("/w Name hi", "/p ...", "/run ...")
+-- are skipped too: the game reads them as soon as they're in the box (a
+-- whisper turns the box to "Tell Name"), and put there by Glass, that change
+-- counted as Glass's for the rest of the session; in a dungeon, where the
+-- name is secret, opening the chat then failed ("ChatFrameEditBox.lua ...
+-- secret number value, tainted by Glass"). Alt + arrows bring them back.
 local PROTECTED = {
   target = true, tar = true, focus = true, cast = true, use = true, castsequence = true,
   castrandom = true, userandom = true, assist = true, startattack = true, stopattack = true,
@@ -395,6 +451,7 @@ local PROTECTED = {
 }
 local function Recallable(text)
   if type(text) ~= "string" or text:sub(1, 1) ~= "/" then return true end
+  if text:find("%s") then return false end
   local command = text:match("^/(%S+)")
   if not command then return true end
   command = command:lower()

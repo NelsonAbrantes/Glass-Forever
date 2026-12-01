@@ -404,10 +404,28 @@ local function AskLevel(name)
   if #whoQueue > QUEUE_MAX then table.remove(whoQueue, 1) end
 end
 
+-- The filter hiding our /who's answer, there only while it's awaited. A
+-- filter runs inside the game's chat code, which then counts as Glass's
+-- ("tainted") for the rest of that message and keeps things from it for the
+-- session; with secret messages (dungeons, fights) the game's code then
+-- failed ("HistoryKeeper.lua: ...secret keys") and the line didn't show.
+local WhoFilter
+local whoFilterOn = false
+local function WhoFilterOn(on)
+  if whoFilterOn == on then return end
+  local util = _G.ChatFrameUtil
+  local change = on and ((util and util.AddMessageEventFilter) or _G.ChatFrame_AddMessageEventFilter)
+    or ((util and util.RemoveMessageEventFilter) or _G.ChatFrame_RemoveMessageEventFilter)
+  if not change then return end
+  whoFilterOn = on
+  change("CHAT_MSG_SYSTEM", WhoFilter)
+end
+
 -- A key press or a click: the next one asked, if it's time
 local function WhoTick()
   local now = _G.GetTime()
   if #whoQueue == 0 or now - whoLast < WHO_GAP or _G.InCombatLockdown() then return end
+  if _G.IsInInstance and select(2, _G.IsInInstance()) ~= "none" then return end
   -- (not while you look at the Who list yourself)
   if _G.WhoFrame and _G.WhoFrame:IsVisible() then return end
   if _G.LFGParentFrame and _G.LFGParentFrame:IsVisible() then return end
@@ -427,11 +445,18 @@ local function WhoTick()
   end
   whoPending = { name = name:match("^([^%-]+)") or name, untilTime = now + WAIT_ANSWER,
     wasOpen = wasOpen }
+  WhoFilterOn(true)
+  -- (the answer's lines hidden only meanwhile: the filter taken off after)
+  C_Timer.After(WAIT_ANSWER + 0.5, function ()
+    if whoPending and _G.GetTime() <= whoPending.untilTime then return end
+    whoPending = nil
+    WhoFilterOn(false)
+  end)
   pcall(list.SendWho, 'n-"'..whoPending.name..'"')
 end
 
 -- The answer to our /who in the chat: its level kept, the lines hidden
-local function WhoFilter(_, _, message)
+WhoFilter = function (_, _, message)
   if not whoPending or type(message) ~= "string" or (issecretvalue and issecretvalue(message)) then return false end
   if _G.GetTime() > whoPending.untilTime then
     whoPending = nil
@@ -449,6 +474,7 @@ local function WhoFilter(_, _, message)
   -- ("1 player total": the end of it)
   if #message < 40 and message:match("^%d+ ") then
     whoPending = nil
+    C_Timer.After(0, function () if not whoPending then WhoFilterOn(false) end end)
     return true
   end
   return false
@@ -460,7 +486,6 @@ local function WatchWho()
   if whoHooked or _G.InCombatLockdown() then return end
   whoHooked = true
   LoadKept()
-  _G.ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", WhoFilter)
   -- (your clicks in the world and your keys, which go on as they would)
   if _G.WorldFrame then
     _G.WorldFrame:HookScript("OnMouseDown", function ()
@@ -478,7 +503,11 @@ end
 local LEVEL_EVENTS = {
   PLAYER_ENTERING_WORLD = RememberGroup,
   GROUP_ROSTER_UPDATE = RememberGroup,
-  PLAYER_LEVEL_UP = RememberGroup,
+  -- (the game still says the old level then: the new one comes with it)
+  PLAYER_LEVEL_UP = function (level)
+    RememberGroup()
+    Remember(_G.UnitName("player"), level)
+  end,
   GUILD_ROSTER_UPDATE = RememberGuild,
   FRIENDLIST_UPDATE = RememberFriends,
   WHO_LIST_UPDATE = RememberWho,
@@ -513,6 +542,9 @@ TP.WatchLevels = WatchLevels
 -- "[60]", in the color of how hard that level is for you
 local function LevelText(data)
   local name = data:match("^([^:]+)")
+  -- (someone in your group: the game knows their level by name, read anew
+  -- with each line, so a level gained shows at once)
+  if Clean(name) and (_G.UnitInParty(name) or _G.UnitInRaid(name)) then pcall(RememberUnit, name) end
   local level = name and (levels[name] or levels[name:match("^([^%-]+)") or name])
   if not level then return nil end
   local color = _G.GetQuestDifficultyColor and _G.GetQuestDifficultyColor(level)

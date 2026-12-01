@@ -188,7 +188,10 @@ function SlidingMessageFrameMixin:Init(chatFrame)
     self:UpdateScrollChildRect()
     self:SetVerticalScroll(scrollValue)
 
+    local wasAtBottom = self.state.scrollAtBottom
     self.state.scrollAtBottom = scrollValue == maxScroll
+    -- (the fade at the top is off while scrolled up: see FadeTop)
+    if wasAtBottom ~= self.state.scrollAtBottom then self:FadeTop() end
 
     -- Adjust height of scroll frame when scrolling
     if self.state.scrollAtBottom then
@@ -1462,6 +1465,7 @@ end
 -- when the chat scrolls (also each step of a slide in), and only goes through
 -- the messages in sight: from the newest up to the first one past the edge.
 local TOP_FADE_LINES = 4
+local TOP_FADE_SHARE = 0.25 -- the most of the chat's height it takes
 local TOP_FADE_LINE_HEIGHT = 1.75 -- a line of text with its padding, in font sizes
 local TOP_FADE_LONG = 1 -- a long message is measured this many lines under its top
 
@@ -1473,11 +1477,16 @@ local TOP_FADE_LONG = 1 -- a long message is measured this many lines under its 
 function SlidingMessageFrameMixin:FadeTop()
   if self.state.isCombatLog then return end
   local messages = self.state.messages
+  -- (not while you read older messages, scrolled up: there every line should
+  -- be read, and the fade hid the top ones as you scrolled)
   local on = Core.db.profile.topFade ~= false and not self.state.detached
+    and self.state.scrollAtBottom ~= false
   local sliderHeight = on and self.slider and (self.glassSliderHeight or self.slider:GetHeight())
   if not (sliderHeight and Readable(sliderHeight)) then on = false end
   local row = (Core.db.profile.messageFontSize or 12) * TOP_FADE_LINE_HEIGHT
-  local zone = row * TOP_FADE_LINES
+  -- (at most a quarter of the chat: in a short chat, or with big letters,
+  -- four lines took most of it)
+  local zone = math.max(row, math.min(row * TOP_FADE_LINES, (self.config.height or 0) * TOP_FADE_SHARE))
   -- (the chat's top edge, in the slider: its distance from the slider's top)
   local edge = on and (self.glassScroll or GetScroll(self)) or 0
 
