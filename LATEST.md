@@ -1,12 +1,11 @@
-# 1.2.1-forever (2026-11-29)
+# 1.2.2-forever (2026-12-01)
 
 What's new
 
-- Levels of strangers in Trade and General too.
-- Whisper icon stays shown while a whisper is unread.
-- Thicker line under the chat box.
+- The top fade is off while you scroll up, and smaller in short chats.
+- The emote picker keeps the chat box open.
 
 Bug fixes
 
-- No more empty duplicate separate windows.
-- The Who window no longer opens by itself.
+- No more chat errors in dungeons.
+- Group members' levels update when they level up.

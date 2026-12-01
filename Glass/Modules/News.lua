@@ -12,6 +12,20 @@ local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
 -- luacheck: push ignore 631
 local CHANGELOG = {
   {
+    name = "1.2.2-forever",
+    items = {[[
+What's new
+
+- The top fade is off while you scroll up, and smaller in short chats.
+- The emote picker keeps the chat box open.
+
+Bug fixes
+
+- No more chat errors in dungeons.
+- Group members' levels update when they level up.
+]]},
+  },
+  {
     name = "1.2.1-forever",
     items = {[[
 What's new

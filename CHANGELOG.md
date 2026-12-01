@@ -2,6 +2,17 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
+## 1.2.2-forever (2026-12-01)
+
+### Changed
+- The fade at the top of the chat is off while you scroll up to read older messages, and takes at most a quarter of the chat (`SlidingMessageFrame.lua`).
+- The emote picker no longer closes the chat box: while it's open, the box's clickable area reaches over it, and a face only writes its code in (`EditBox.lua`).
+- Up and Down arrows skip commands with text after them ("/w Name hi", "/p ...", "/run ..."); Alt + arrows still bring them back (`EditBox.lua`).
+
+### Fixed
+- Chat errors in dungeons ("ChatFrameEditBox.lua ... secret number value", "HistoryKeeper.lua ... secret keys", lines not showing): the emote picker reopened the chat box from Glass's code, an arrow-recalled "/w" line changed the box from Glass's code, and the hidden /who's filter stayed on; now that filter is only there while a /who answer is awaited, and never in dungeons or raids (`EditBox.lua`, `TextProcessing.lua`).
+- Group members' levels update when they level up; your own too (`TextProcessing.lua`).
+
 ## 1.2.1-forever (2026-11-29)
 
 ### Added

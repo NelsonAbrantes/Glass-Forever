@@ -24,7 +24,7 @@ Core.Libs = {
   lodash = _G.LibStub("lodash.wow")
 }
 Core.Components = {}
-Core.Version = "1.2.1-forever"
+Core.Version = "1.2.2-forever"
 --[==[@debug@--
 Core.Version = "DEBUG"
 --@end-debug@]==]--
