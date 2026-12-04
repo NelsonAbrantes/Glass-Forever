@@ -135,6 +135,7 @@ Core.defaults = {
     firstNamesOnly = false, -- "Aehya" for "Aehya Bfc"
     keepHistory = true,
     whisperWindows = true, -- whispers in their own windows (an envelope by the tab bar), not in the chat
+    whisperTabs = false, -- whispers also in the tabs set to show them (never General), besides their windows
     whisperIconSize = 20,
     whisperListOpacity = 0.7, -- the background of the icon's list
     whisperSound = "none", -- a sound when a whisper arrives: "none", "kit:<SOUNDKIT name>" or "lsm:<SharedMedia name>"

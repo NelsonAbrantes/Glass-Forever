@@ -500,6 +500,7 @@ local function BuildWhispers(category, layout)
   local Settings = _G.Settings
 
   Checkbox(category, "whisperWindows", "Whisper windows", "Whispers go to their own small windows instead of the chat. An icon by the tab bar counts the people with something new: click it for the list, click a name to open the conversation. Off: whispers stay in the chat", "whisperWindows")
+  Checkbox(category, "whisperTabs", "Whispers also in tabs", "Whispers show in their windows and also in the chat tabs set to show whispers (right click a tab > Settings), never in General. Applies to new messages", "whisperTabs")
   Checkbox(category, "whisperAutoOpen", "Open by itself", "A new whisper opens its window right away, instead of waiting for you to click the whisper icon")
   local nameColorSetting = ProfileSetting(category, "whisperNameColor", Settings.VarType.String, "Name color", "whisperText")
   Dropdown(category, nameColorSetting, function ()

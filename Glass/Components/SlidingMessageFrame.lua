@@ -142,76 +142,12 @@ function SlidingMessageFrameMixin:Init(chatFrame)
     self.overlay:QuickHide()
 
     -- Snap to bottom on click
-    self.overlay:SetScript("OnClickSnapFrame", function ()
-      self.state.scrollAtBottom = true
-      self.state.unreadMessages = false
-      self.overlay:Hide()
-      self.overlay:HideNewMessageAlert()
-
-      local startOffset = math.max(
-        GetScrollRange(self) - self.config.height * 2,
-        GetScroll(self)
-      )
-      local endOffset = GetScrollRange(self)
-
-      LibEasing:Ease(
-        function (offset) self:SetVerticalScroll(offset) end,
-        startOffset,
-        endOffset,
-        0.3,
-        LibEasing.OutCubic,
-        function ()
-          self:SetHeight(self.config.height + self.config.overflowHeight)
-        end
-      )
-    end)
+    self.overlay:SetScript("OnClickSnapFrame", function () self:SnapToBottom() end)
   end
 
   -- Scrolling
-  self:SetScript("OnMouseWheel", function (frame, delta)
-    local maxScroll = (
-      self.state.scrollAtBottom and
-      GetScrollRange(self) + self.config.overflowHeight
-      or GetScrollRange(self)
-    )
-    local minScroll = self.config.height + self.config.overflowHeight
-    local scrollValue
-
-    if delta < 0 then
-      -- Scroll down
-      scrollValue = math.min(GetScroll(self) + 20, maxScroll)
-    else
-      -- Scroll up
-      scrollValue = math.max(GetScroll(self) - 20, math.min(minScroll, maxScroll))
-    end
-
-    self:UpdateScrollChildRect()
-    self:SetVerticalScroll(scrollValue)
-
-    local wasAtBottom = self.state.scrollAtBottom
-    self.state.scrollAtBottom = scrollValue == maxScroll
-    -- (the fade at the top is off while scrolled up: see FadeTop)
-    if wasAtBottom ~= self.state.scrollAtBottom then self:FadeTop() end
-
-    -- Adjust height of scroll frame when scrolling
-    if self.state.scrollAtBottom then
-      -- If scrolled to the bottom, the height of the scroll frame should
-      -- include overflow to account for slide up animations
-      self:SetHeight(self.config.height + self.config.overflowHeight)
-      self.overlay:Hide()
-      self.overlay:HideNewMessageAlert()
-      self.state.unreadMessages = false
-    else
-      -- If not, the height should fit the frame exactly so messages don't spill
-      -- under the edit box area
-      self:SetHeight(self.config.height)
-      self.overlay:Show()
-    end
-
-    -- Show hidden messages
-    for _, message in ipairs(self.state.messages) do
-      message:Show()
-    end
+  self:SetScript("OnMouseWheel", function (_, delta)
+    self:ScrollMessages(delta < 0 and 20 or -20)
   end)
 
   -- When a tab is shown (e.g. clicked while the mouse is over the chat), bring
@@ -274,6 +210,35 @@ function SlidingMessageFrameMixin:Init(chatFrame)
   self:SecureHook(chatFrame, "AddMessage", function (...)
     self:AddMessage(...)
   end)
+
+  -- The game's key bindings for the chat (Chat Bottom, Chat Page Up...) scroll
+  -- its own window: the messages here follow, on the tab being shown
+  do
+    local function Follow(method, action)
+      if not chatFrame[method] or self:IsHooked(chatFrame, method) then return end
+      self:SecureHook(chatFrame, method, function ()
+        if self.state.detached or not self:IsVisible() then return end
+        action()
+        -- (seen a while, without the mouse over the chat)
+        if not self.state.mouseOver then
+          self:HideMessagesLater()
+          if not self.state.scrollAtBottom then self.overlay:HideDelay(Core.db.profile.chatHoldTime) end
+        end
+      end)
+    end
+    local function Page() return math.max(20, self.config.height - 20) end
+    Follow("ScrollToBottom", function () self:SnapToBottom() end)
+    Follow("ScrollUp", function () self:ScrollMessages(-20) end)
+    Follow("ScrollDown", function () self:ScrollMessages(20) end)
+    Follow("PageUp", function () self:ScrollMessages(-Page()) end)
+    Follow("PageDown", function () self:ScrollMessages(Page()) end)
+  end
+
+  -- "[Show Message]" clicked on a message the game hid as inappropriate: the
+  -- game changes its own line, the one here follows
+  if chatFrame.TransformMessages and not self:IsHooked(chatFrame, "TransformMessages") then
+    self:SecureHook(chatFrame, "TransformMessages", function () self:ShowHiddenMessages() end)
+  end
 
   if chatFrame.RefreshDisplay then
     self:SecureHook(chatFrame, "RefreshDisplay", function ()
@@ -593,18 +558,19 @@ function SlidingMessageFrameMixin:PlaceChatFrame()
     local chatFrame, container = self.chatFrame, self:GetParent()
     local left, top = container:GetLeft(), container:GetTop()
     chatFrame:ClearAllPoints()
+    local y = -45
     if self.state.embedHost then
       -- Details! in it: over the Glass messages, their size
-      local y = Utils.TabBarAtBottom() and 0 or -(Utils.TabBarHeight() + 5)
-      chatFrame:SetPoint("TOPLEFT", container, "TOPLEFT", 0, y)
+      y = Utils.TabBarAtBottom() and 0 or -(Utils.TabBarHeight() + 5)
       chatFrame:SetSize(self.config.width, self.config.height)
-    elseif left and top then
+    end
+    if left and top then
       local scale = container:GetEffectiveScale() / chatFrame:GetEffectiveScale()
-      chatFrame:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", left * scale, top * scale - 45)
+      chatFrame:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", left * scale, top * scale + y * scale)
     else
       -- (not placed yet: for now; placed again once it is, when the
       -- container's place changes, see UIManager)
-      chatFrame:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -45)
+      chatFrame:SetPoint("TOPLEFT", container, "TOPLEFT", 0, y)
     end
   end)
   self.positioning = false
@@ -1259,13 +1225,130 @@ function SlidingMessageFrameMixin:CreateMessageFrame(frame, text, red, green, bl
   return message
 end
 
+---
+-- The messages the game hid as inappropriate and shows now ("[Show Message]"):
+-- their new text, from the game's window
+function SlidingMessageFrameMixin:ShowHiddenMessages()
+  local chatFrame = self.chatFrame
+  for _, message in ipairs(self.state.messages) do
+    local old = message.raw and message.raw.text
+    local id = Readable(old) and type(old) == "string" and old:match("|Hcensoredmessage:(%d+)")
+    if id then
+      local mark = "|Hreportcensoredmessage:"..id.."[|:]"
+      for i = chatFrame:GetNumMessages(), 1, -1 do
+        local text = chatFrame:GetMessageInfo(i)
+        if Readable(text) and type(text) == "string" and text:find(mark) then
+          local height = message:LayoutHeight()
+          message.raw.text = text
+          local shown = TP:ProcessText(text)
+          if message.glassTime then shown = TP:Timestamp(message.glassTime, text)..shown end
+          message.text:SetText(shown)
+          message:UpdateFrame()
+          -- (the room it takes now)
+          local change = message:LayoutHeight() - height
+          self.slider:SetHeight((self.glassSliderHeight or self.slider:GetHeight()) + change)
+          if self.state.scrollAtBottom ~= false then
+            self:SetVerticalScroll(GetScroll(self) + change)
+          end
+          message:Show()
+          break
+        end
+      end
+    end
+  end
+end
+
+---
+-- Scrolls the messages (the wheel, the game's chat bindings): down when
+-- `amount` is over 0, up when under
+function SlidingMessageFrameMixin:ScrollMessages(amount)
+  local maxScroll = (
+    self.state.scrollAtBottom and
+    GetScrollRange(self) + self.config.overflowHeight
+    or GetScrollRange(self)
+  )
+  local minScroll = self.config.height + self.config.overflowHeight
+  local scrollValue
+
+  if amount > 0 then
+    -- Scroll down
+    scrollValue = math.min(GetScroll(self) + amount, maxScroll)
+  else
+    -- Scroll up
+    scrollValue = math.max(GetScroll(self) + amount, math.min(minScroll, maxScroll))
+  end
+
+  self:UpdateScrollChildRect()
+  self:SetVerticalScroll(scrollValue)
+
+  local wasAtBottom = self.state.scrollAtBottom
+  self.state.scrollAtBottom = scrollValue == maxScroll
+  -- (the fade at the top is off while scrolled up: see FadeTop)
+  if wasAtBottom ~= self.state.scrollAtBottom then self:FadeTop() end
+
+  -- Adjust height of scroll frame when scrolling
+  if self.state.scrollAtBottom then
+    -- If scrolled to the bottom, the height of the scroll frame should
+    -- include overflow to account for slide up animations
+    self:SetHeight(self.config.height + self.config.overflowHeight)
+    self.overlay:Hide()
+    self.overlay:HideNewMessageAlert()
+    self.state.unreadMessages = false
+  else
+    -- If not, the height should fit the frame exactly so messages don't spill
+    -- under the edit box area
+    self:SetHeight(self.config.height)
+    self.overlay:Show()
+  end
+
+  -- Show hidden messages
+  for _, message in ipairs(self.state.messages) do
+    message:Show()
+  end
+end
+
+---
+-- Back down to the newest message
+function SlidingMessageFrameMixin:SnapToBottom()
+  for _, message in ipairs(self.state.messages) do
+    message:Show()
+  end
+  if self.state.scrollAtBottom then return end
+  self.state.scrollAtBottom = true
+  self.state.unreadMessages = false
+  self.overlay:Hide()
+  self.overlay:HideNewMessageAlert()
+
+  local startOffset = math.max(
+    GetScrollRange(self) - self.config.height * 2,
+    GetScroll(self)
+  )
+  local endOffset = GetScrollRange(self)
+
+  -- (kept: a new message coming meanwhile stops it, and slides from there)
+  if self.state.prevEasingHandle ~= nil then
+    LibEasing:StopEasing(self.state.prevEasingHandle)
+  end
+  self.state.prevEasingHandle = LibEasing:Ease(
+    function (offset) self:SetVerticalScroll(offset) end,
+    startOffset,
+    endOffset,
+    0.3,
+    LibEasing.OutCubic,
+    function ()
+      self:SetHeight(self.config.height + self.config.overflowHeight)
+      self:FadeTop()
+    end
+  )
+end
+
 function SlidingMessageFrameMixin:AddMessage(...)
   -- Enqueue messages to be displayed. The second argument is the text.
   local args = {...}
   if SpamFilter:IsSpam(args[2]) then return end
   -- Whispers go to their own windows (Whispers.lua). The fifth value the game
   -- gives is the chat type's id.
-  if Whispers:HidesLine(args[2], args[6]) then return end
+  if Whispers:HidesLine(args[1], args[2], args[6]) then return end
   args.glassTime = time() -- when it arrived (Timestamps, History)
   table.insert(self.state.incomingMessages, args)
   -- A message for a tab you're not looking at: its tab counts it
@@ -1344,6 +1427,8 @@ function SlidingMessageFrameMixin:OnFrame()
   end
 end
 
+local HISTORY_LIMIT = 128 -- messages kept in each tab
+
 function SlidingMessageFrameMixin:Update(incoming, reverse)
   -- Create new message frame for each message
   local newMessages = {}
@@ -1397,7 +1482,23 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
     offset = offset + message:LayoutHeight()
   end
 
-  local newHeight = self.slider:GetHeight() + offset
+  -- The room of the oldest messages, about to be let go below, goes with
+  -- them: it stayed, and in a long session scrolling up came to nothing but
+  -- empty room. All that's left moves up by as much, the scroll too.
+  local messages = self.state.messages
+  local count = #newMessages
+  local removed = 0
+  for i = 1, #messages + count - HISTORY_LIMIT do
+    local message
+    if reverse then
+      message = i <= count and newMessages[count + 1 - i] or messages[i - count]
+    else
+      message = messages[i] or newMessages[i - #messages]
+    end
+    removed = removed + message:LayoutHeight()
+  end
+
+  local newHeight = self.slider:GetHeight() + offset - removed
   self.slider:SetHeight(newHeight)
 
   -- Display and run everything
@@ -1407,7 +1508,11 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
       LibEasing:StopEasing(self.state.prevEasingHandle)
     end
 
-    local startOffset = GetScroll(self)
+    -- (the jump back down may have been stopped before it set this)
+    self:SetHeight(self.config.height + self.config.overflowHeight)
+
+    local startOffset = GetScroll(self) - removed
+    if removed > 0 then self:SetVerticalScroll(startOffset) end
     local endOffset = newHeight - self:GetHeight() + self.config.overflowHeight
 
     if Core.db.profile.chatSlideInDuration > 0 then
@@ -1422,6 +1527,14 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
       self:SetVerticalScroll(endOffset)
     end
   else
+    -- The same messages stay in sight (or the oldest one left, when those
+    -- were the ones let go)
+    if removed > 0 then
+      self:UpdateScrollChildRect()
+      self:SetVerticalScroll(math.max(
+        GetScroll(self) - removed, self.config.height + self.config.overflowHeight))
+    end
+
     -- Otherwise show "Unread messages" notification
     self.state.unreadMessages = true
     self.overlay:Show()
@@ -1448,8 +1561,7 @@ function SlidingMessageFrameMixin:Update(incoming, reverse)
   -- Release old messages
   -- Removed in place: building new lists for every message made garbage the
   -- game had to clean up now and then (a frame rate hitch in busy chats)
-  local historyLimit = 128
-  while #self.state.messages > historyLimit do
+  while #self.state.messages > HISTORY_LIMIT do
     self.messageFramePool:Release(table.remove(self.state.messages, 1))
   end
 
@@ -1541,6 +1653,10 @@ local function CreateSlidingMessageFramePool(parent)
         smf:Unhook(smf.chatFrame, "Show")
         smf:Unhook(smf.chatFrame, "Hide")
         smf:Unhook(smf.chatFrame, "RefreshDisplay")
+        if smf:IsHooked(smf.chatFrame, "TransformMessages") then smf:Unhook(smf.chatFrame, "TransformMessages") end
+        for _, method in ipairs({ "ScrollToBottom", "ScrollUp", "ScrollDown", "PageUp", "PageDown" }) do
+          smf:Unhook(smf.chatFrame, method)
+        end
         -- Remove the historyBuffer hook too, so a reused chat window (e.g. a
         -- whisper tab) can be initialized again without "rehook" errors.
         if smf.chatFrame.historyBuffer then

@@ -93,9 +93,15 @@ end
 
 ----
 -- Lines the chat leaves out: the whisper ones (their chat type id), when the
--- text can be read (secret text stays in the chat too, as it can't be saved)
-function Whispers:HidesLine(text, id)
+-- text can be read (secret text stays in the chat too, as it can't be saved).
+-- Whispers also in tabs (Options): only General leaves them out.
+function Whispers:ShowsInTab(chatFrame)
+  return Profile().whisperTabs and chatFrame and chatFrame ~= _G.DEFAULT_CHAT_FRAME or false
+end
+
+function Whispers:HidesLine(chatFrame, text, id)
   if not enabled or not Readable(id) or id == nil or not Readable(text) then return false end
+  if self:ShowsInTab(chatFrame) then return false end
   if not whisperIDs then
     whisperIDs = {}
     local info = _G.ChatTypeInfo
@@ -332,6 +338,8 @@ local TOOLTIP_LINKS = {
   currency = true, talent = true,
 }
 
+local ShowHidden -- (below)
+
 local function NewLine(view)
   local line = CreateFrame("Frame", nil, view.content)
   line.bg = line:CreateTexture(nil, "BACKGROUND")
@@ -377,6 +385,8 @@ local function NewLine(view)
       if pcall(tooltip.SetHyperlink, tooltip, link) then tooltip:Show() else tooltip:Hide() end
       return
     end
+    -- "[Show Message]" of one the game hid as inappropriate
+    if ShowHidden and ShowHidden(link) then return end
     -- A community invite: the Communities window (see Hyperlinks.lua)
     if Core:GetModule("Hyperlinks").OpenClubTicket(link) then return end
     -- (with the chat window, as the chat passes it: some links, like a
@@ -1207,6 +1217,54 @@ local function FillWindow(conversation)
   for _, entry in ipairs(conversation.session) do AddToWindow(conversation, entry) end
 end
 
+-- "[Show Message]" clicked: the game gives the message's real text, and only
+-- changes its own chat with it. The lines from before a /reload too, while the
+-- game still has them: their number must be of a message of that person's
+-- (after a restart it can be another message).
+local function StillTheirs(conversation, id)
+  if conversation.bn or not (C_ChatInfo.IsValidChatLine and C_ChatInfo.GetChatLineSenderName) then return false end
+  local ok, valid = pcall(C_ChatInfo.IsValidChatLine, id)
+  if not ok or not Readable(valid) or not valid then return false end
+  local okName, sender = pcall(C_ChatInfo.GetChatLineSenderName, id)
+  if not okName or not Readable(sender) or type(sender) ~= "string" then return false end
+  return conversation.target and WhisperTarget(sender):lower() == conversation.target:lower() or false
+end
+
+function ShowHidden(link)
+  if not Readable(link) or type(link) ~= "string" then return false end
+  local id = tonumber(link:match("^censoredmessage:(%d+)"))
+  if not id or not (C_ChatInfo and C_ChatInfo.UncensorChatLine and C_ChatInfo.GetChatLineText) then return false end
+  local mark = "|Hcensoredmessage:"..id.."[|:]"
+  local function Replace(entries, text)
+    local found = false
+    for _, entry in ipairs(entries or {}) do
+      if Readable(entry.text) and type(entry.text) == "string" and entry.text:find(mark) then
+        found = true
+        if text then entry.text = text end
+      end
+    end
+    return found
+  end
+  for _, conversation in pairs(conversations) do
+    local now = Replace(conversation.session)
+    if now or (Replace(conversation.earlier) and StillTheirs(conversation, id)) then
+      if not pcall(C_ChatInfo.UncensorChatLine, id) then return false end
+      local ok, text = pcall(C_ChatInfo.GetChatLineText, id)
+      if not ok or type(text) ~= "string" then return false end
+      if Readable(text) and (text == "" or text:find(mark)) then return false end
+      Replace(conversation.session, text)
+      -- (the earlier ones are the saved ones: not secret text)
+      if Readable(text) then
+        Replace(conversation.earlier, text)
+        if conversation.saved then Replace(conversation.saved.lines, text) end
+      end
+      if conversation.window then FillWindow(conversation) end
+      return true
+    end
+  end
+  return false
+end
+
 local function EnsureWindow(conversation)
   if conversation.window then return conversation.window end
   conversation.window = CreateWindow(conversation)
@@ -1991,6 +2049,7 @@ end)
 -- only whispers the window got (readable: secret ones stay, like in the chat).
 local function SeparateWindowFilter(chatFrame, event, text, sender, ...)
   if not enabled or not EVENTS[event] or not chatFrame or chatFrame.isDocked then return false end
+  if Profile().whisperTabs then return false end
   local guid, bnID = select(10, ...)
   if not Readable(text) or not Readable(sender) or not Readable(guid) or not Readable(bnID) then return false end
   return true
@@ -2010,7 +2069,7 @@ local function UpdateSeparateWindowFilter()
   -- (and only while a separate window is open, like the emote filter: the
   -- game's code after a filter could fail later in a dungeon)
   local ui = Core:GetModule("UIManager", true)
-  local want = enabled and not (_G.IsInInstance and _G.IsInInstance())
+  local want = enabled and not Profile().whisperTabs and not (_G.IsInInstance and _G.IsInInstance())
     and ui and ui.HasSeparateWindow and ui:HasSeparateWindow()
   if want and not filterAdded then
     for event in pairs(EVENTS) do add(event, SeparateWindowFilter) end
@@ -2054,7 +2113,8 @@ local function ClassOf(target, key)
       local unitName, realm = UnitName(unit)
       if Readable(unitName) and unitName then
         local full = (realm and realm ~= "" and Readable(realm)) and (unitName.."-"..realm) or unitName
-        if full:lower() == wanted or unitName:lower() == wanted then
+        -- (WoW: Forever gives the surname there: "Name Surname" in the chat)
+        if full:lower() == wanted or full:gsub("%-", " ", 1):lower() == wanted or unitName:lower() == wanted then
           local _, class = UnitClass(unit)
           if Readable(class) then return class end
         end
@@ -2160,6 +2220,8 @@ function Whispers:OnEnable()
     if key == "whisperWindows" then
       SetEnabled(Profile().whisperWindows ~= false)
       if enabled and #order == 0 then RestoreOpen() end
+    elseif key == "whisperTabs" then
+      if filterWatch then UpdateSeparateWindowFilter() end
     elseif key == "font" or key == "messageFontSize" or key == "whisperFontSize" or key == "whisperFont" then
       for _, conversation in pairs(conversations) do
         if conversation.window then ApplyFonts(conversation.window) end

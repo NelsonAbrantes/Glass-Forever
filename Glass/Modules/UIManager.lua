@@ -1041,7 +1041,7 @@ function UIManager:OnEnable()
       if chatFrame and not chatFrame.isTemporary and Whispers:Active() then
         local now = _G.GetTime()
         _G.C_Timer.After(0, function ()
-          if Whispers.lastAt == now then PutOutGlow(chatFrame) else OnAlertFlash(chatFrame) end
+          if Whispers.lastAt == now and not Whispers:ShowsInTab(chatFrame) then PutOutGlow(chatFrame) else OnAlertFlash(chatFrame) end
         end)
         return
       end

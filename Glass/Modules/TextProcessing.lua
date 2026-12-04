@@ -279,7 +279,12 @@ end
 
 local function Remember(name, level, realm)
   if not Clean(name) or type(level) ~= "number" or (issecretvalue and issecretvalue(level)) or level <= 0 then return end
-  if Clean(realm) then name = name.."-"..realm end
+  if Clean(realm) then
+    -- WoW: Forever gives the surname there, and the chat writes it after a
+    -- space ("Name Surname")
+    levels[name.." "..realm] = level
+    name = name.."-"..realm
+  end
   levels[name] = level
   -- (also by the name alone: the chat leaves out your own realm)
   local short = name:match("^([^%-]+)%-")
@@ -506,7 +511,8 @@ local LEVEL_EVENTS = {
   -- (the game still says the old level then: the new one comes with it)
   PLAYER_LEVEL_UP = function (level)
     RememberGroup()
-    Remember(_G.UnitName("player"), level)
+    local name, surname = _G.UnitName("player")
+    Remember(name, level, surname)
   end,
   GUILD_ROSTER_UPDATE = RememberGuild,
   FRIENDLIST_UPDATE = RememberFriends,
