@@ -1393,6 +1393,22 @@ function One.ApplyMode(window)
   end
 end
 
+-- The tabs' scroll. Changed while the strip is being resized, the game moves
+-- the line but leaves the tabs (frames) drawn where they were, out of sight:
+-- set again a frame later, once the sizes are settled.
+local function SetScroll(value)
+  strip:SetHorizontalScroll(value)
+  if strip.settling then return end
+  strip.settling = true
+  C_Timer.After(0, function ()
+    strip.settling = nil
+    strip:UpdateScrollChildRect()
+    local now = strip:GetHorizontalScroll()
+    strip:SetHorizontalScroll(now + 1)
+    strip:SetHorizontalScroll(now)
+  end)
+end
+
 -- Tabs with something new out of sight: how many, by the minimize button (a
 -- click goes to the first)
 local function UpdateMore()
@@ -1432,7 +1448,7 @@ local function UpdateMore()
     if selected and selected:IsShown() then
       local edge = selected.x + TAB_PADDING + selected.nameWidth + 4
       if edge > from + after and selected.x < from + room then
-        strip:SetHorizontalScroll(math.max(from, edge - after))
+        SetScroll(math.max(from, edge - after))
       end
     end
   end
@@ -1443,7 +1459,7 @@ local function ScrollTabs(value)
   local window = strip:GetParent()
   local room = window and window.GetWidth and (window:GetWidth() - 2 + (strip.right or -26)) or strip:GetWidth() or 0
   local most = math.max(0, (strip.content:GetWidth() or 0) - room)
-  strip:SetHorizontalScroll(math.max(0, math.min(most, value)))
+  SetScroll(math.max(0, math.min(most, value)))
   UpdateMore()
 end
 
