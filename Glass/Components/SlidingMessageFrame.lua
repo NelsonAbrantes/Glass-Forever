@@ -228,8 +228,9 @@ function SlidingMessageFrameMixin:Init(chatFrame)
     end
     local function Page() return math.max(20, self.config.height - 20) end
     Follow("ScrollToBottom", function () self:SnapToBottom() end)
-    Follow("ScrollUp", function () self:ScrollMessages(-20) end)
-    Follow("ScrollDown", function () self:ScrollMessages(20) end)
+    -- (not ScrollUp or ScrollDown: no key binding uses them, and the game
+    -- calls ScrollUp itself for each new message while its own window is
+    -- scrolled up: the messages here went up by themselves)
     Follow("PageUp", function () self:ScrollMessages(-Page()) end)
     Follow("PageDown", function () self:ScrollMessages(Page()) end)
   end
@@ -1262,6 +1263,23 @@ end
 -- Scrolls the messages (the wheel, the game's chat bindings): down when
 -- `amount` is over 0, up when under
 function SlidingMessageFrameMixin:ScrollMessages(amount)
+  -- Already at the bottom: it stays there. While new messages slide in, the
+  -- scroll isn't all the way down yet, and a turn of the wheel left the chat
+  -- taken as scrolled up: new messages no longer brought it down.
+  if amount > 0 and self.state.scrollAtBottom then
+    for _, message in ipairs(self.state.messages) do
+      message:Show()
+    end
+    return
+  end
+
+  -- (a slide still running took the chat back down, while it counted as
+  -- scrolled up)
+  if self.state.prevEasingHandle ~= nil then
+    LibEasing:StopEasing(self.state.prevEasingHandle)
+    self.state.prevEasingHandle = nil
+  end
+
   local maxScroll = (
     self.state.scrollAtBottom and
     GetScrollRange(self) + self.config.overflowHeight
@@ -1654,7 +1672,7 @@ local function CreateSlidingMessageFramePool(parent)
         smf:Unhook(smf.chatFrame, "Hide")
         smf:Unhook(smf.chatFrame, "RefreshDisplay")
         if smf:IsHooked(smf.chatFrame, "TransformMessages") then smf:Unhook(smf.chatFrame, "TransformMessages") end
-        for _, method in ipairs({ "ScrollToBottom", "ScrollUp", "ScrollDown", "PageUp", "PageDown" }) do
+        for _, method in ipairs({ "ScrollToBottom", "PageUp", "PageDown" }) do
           smf:Unhook(smf.chatFrame, method)
         end
         -- Remove the historyBuffer hook too, so a reused chat window (e.g. a

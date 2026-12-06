@@ -24,7 +24,7 @@ Core.Libs = {
   lodash = _G.LibStub("lodash.wow")
 }
 Core.Components = {}
-Core.Version = "1.2.2-forever"
+Core.Version = "1.3.0-forever"
 --[==[@debug@--
 Core.Version = "DEBUG"
 --@end-debug@]==]--
@@ -135,6 +135,7 @@ Core.defaults = {
     firstNamesOnly = false, -- "Aehya" for "Aehya Bfc"
     keepHistory = true,
     whisperWindows = true, -- whispers in their own windows (an envelope by the tab bar), not in the chat
+    whisperOneWindow = false, -- one whisper window with a tab for each person
     whisperTabs = false, -- whispers also in the tabs set to show them (never General), besides their windows
     whisperIconSize = 20,
     whisperListOpacity = 0.7, -- the background of the icon's list
@@ -146,7 +147,7 @@ Core.defaults = {
     whisperIconKeep = true, -- stays shown while a whisper is unread, the tab bar faded or not
     whisperIconOffsetX = 0, -- fine adjustment of the envelope, in pixels
     whisperIconOffsetY = 0,
-    whisperNameColor = "auto", -- names in the list and the windows: "auto" (gold, class in the chat's look), "gold", "class" or "whisper"
+    whisperNameColor = "class", -- names in the list and the windows: "auto" (gold, class in the chat's look), "gold", "class" or "whisper"
     whisperWindowOpacity = 0.75,
     whisperLook = "boxes", -- "boxes" (like a phone chat) or "chat" (like the Glass chat)
     whisperWindowStyle = "auto", -- "auto" (rounded, none in the chat's look), "rounded", "solid", "fade" or "none"
@@ -162,6 +163,7 @@ Core.defaults = {
     whisperShowNames = true, -- "Name:" in front of each line
     whisperTimestamps = "auto", -- "auto" (17:49, as the chat in the chat's look), "chat", "off", "hm" or "hms"
     whisperAutoOpen = false, -- a new whisper opens its window by itself
+    whisperLocked = false, -- the whisper windows can't be moved or resized
     arrowKeyHistory = true, -- Up/Down arrows go through what you typed, no Alt
     spamFilter = true, -- hide messages with any of spamWords
     spamWords = { -- gold sellers; players can change the list

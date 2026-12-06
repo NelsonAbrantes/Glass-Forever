@@ -1,11 +1,19 @@
-# 1.2.2-forever (2026-12-01)
+# 1.3.0-forever (2026-12-06)
 
 What's new
 
-- The top fade is off while you scroll up, and smaller in short chats.
-- The emote picker keeps the chat box open.
+- One whisper window with a tab for each person (option).
+- A list of every whisper tab when they don't fit.
+- Lock the whisper window (option).
+- Whispers can also show in chat tabs (option).
+- The game's chat scroll keys work.
+- Clearer option texts.
+- Whisper names in class color by default.
 
 Bug fixes
 
-- No more chat errors in dungeons.
-- Group members' levels update when they level up.
+- Scrolling up in long sessions no longer ends in empty space.
+- The chat no longer scrolls up by itself.
+- Levels of players with a surname update live.
+- Hidden whispers show in their window after [Show Message].
+- Fixed the chat with Details! embedded.

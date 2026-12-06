@@ -640,6 +640,7 @@ end
 -- Window
 
 local Show, Hide, Layout, Remove, ApplyBackground
+local One = {} -- one window with tabs (below)
 
 local function UpdateFade(conversation, elapsed)
   local window = conversation.window
@@ -719,6 +720,9 @@ local BACKGROUND_COLORS = {
 }
 local FADE_EDGE = 24 -- the soft edges of the "Fading edges" look
 
+local BAND_ALPHA = 0.35 -- the tabs' band: black over the background
+local BAND_FOOT = 8     -- how far below the title it fades out
+
 function ApplyBackground(window)
   local profile = Profile()
   -- (the chat's look: no box around it, like the chat)
@@ -763,6 +767,34 @@ function ApplyBackground(window)
     end
   else
     bg:SetColorTexture(color.r, color.g, color.b, alpha)
+  end
+
+  -- The tabs' band: the same shape, black
+  for _, band in ipairs(window.bandParts or {}) do
+    band:ClearAllPoints()
+    if style == "fade" then
+      band:SetPoint("TOPLEFT", window, "TOPLEFT", -FADE_EDGE / 2, FADE_EDGE / 2)
+      band:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", FADE_EDGE / 2, -FADE_EDGE / 2)
+    else
+      band:SetAllPoints(window)
+    end
+    if band.SetTextureSliceMargins then band:SetTextureSliceMargins(0, 0, 0, 0) end
+    if style == "rounded" or style == "fade" then
+      band:SetTexture(style == "rounded" and BUBBLE_TEXTURE or ASSETS.."whisperSoft")
+      band:SetVertexColor(0, 0, 0, BAND_ALPHA * band.k)
+      if band.SetTextureSliceMargins then
+        local m = style == "rounded" and 8 or 24
+        band:SetTextureSliceMargins(m, m, m, m)
+        if band.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+          band:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+        end
+      end
+    else
+      band:SetColorTexture(0, 0, 0, BAND_ALPHA * band.k)
+    end
+  end
+  if window.bandFrame then
+    window.bandFrame:SetShown(window.bandOn and bg:IsShown() or false)
   end
 end
 
@@ -979,6 +1011,29 @@ local function CreateWindow(conversation)
   -- Background (Options), and a thin gold line under the title
   window.bg = window:CreateTexture(nil, "BACKGROUND")
   window.bg:SetAllPoints()
+  -- (with the tabs: the background again, darker, cut at the title's foot:
+  -- the tabs apart from the messages, with the window's own edges. Below
+  -- the title it fades out in thin steps, each the same shape too)
+  window.bandFrame = CreateFrame("Frame", nil, window)
+  window.bandFrame:SetAllPoints()
+  window.bandFrame:Hide()
+  window.bandParts = {}
+  local steps = BAND_FOOT / 2 -- (2 high each: at small UI scales 1 is under a pixel)
+  for step = 0, steps do
+    local clip = CreateFrame("Frame", nil, window.bandFrame)
+    clip:SetClipsChildren(true)
+    if step == 0 then
+      clip:SetPoint("TOPLEFT", window, "TOPLEFT", -40, 40)
+    else
+      clip:SetPoint("TOPLEFT", window, "TOPLEFT", -40, -TITLE_HEIGHT - (step - 1) * 2)
+    end
+    clip:SetPoint("BOTTOMRIGHT", window, "TOPRIGHT", 40, -TITLE_HEIGHT - step * 2)
+    local holder = CreateFrame("Frame", nil, clip)
+    holder:SetAllPoints(window)
+    local part = holder:CreateTexture(nil, "BACKGROUND")
+    part.k = 1 - step / (steps + 1)
+    window.bandParts[#window.bandParts + 1] = part
+  end
   ApplyBackground(window)
 
   local gold = Gold()
@@ -993,12 +1048,15 @@ local function CreateWindow(conversation)
 
   -- Title: the name; dragging it moves the window
   local titleBar = CreateFrame("Frame", nil, window)
+  window.titleBar = titleBar
   titleBar:SetPoint("TOPLEFT")
   titleBar:SetPoint("TOPRIGHT")
   titleBar:SetHeight(TITLE_HEIGHT)
   titleBar:EnableMouse(true)
   titleBar:RegisterForDrag("LeftButton")
-  titleBar:SetScript("OnDragStart", function () window:StartMoving() end)
+  titleBar:SetScript("OnDragStart", function ()
+    if not One.Locked() then window:StartMoving() end
+  end)
   titleBar:SetScript("OnDragStop", function ()
     window:StopMovingOrSizing()
     SavePosition(window)
@@ -1020,10 +1078,12 @@ local function CreateWindow(conversation)
   local close = IconButton(titleBar, "close", 16)
   close:SetPoint("RIGHT", -4, 0)
   close:SetScript("OnClick", function () Remove(conversation) end)
+  window.close = close
 
   local minimize = IconButton(titleBar, "buttonMinimize", 14)
   minimize:SetPoint("RIGHT", close, "LEFT", -2, 0)
   minimize:SetScript("OnClick", function () Hide(conversation) end)
+  window.minimize = minimize
 
   -- Messages
   local messages = CreateView(window)
@@ -1079,7 +1139,12 @@ local function CreateWindow(conversation)
   -- Resize corner
   local resize = IconButton(window, "buttonResize", 12)
   resize:SetPoint("BOTTOMRIGHT", -2, 2)
-  resize:SetScript("OnMouseDown", function () window:StartSizing("BOTTOMRIGHT") end)
+  resize:SetScript("OnMouseDown", function ()
+    if not One.Locked() then window:StartSizing("BOTTOMRIGHT") end
+  end)
+  -- (Options > Lock the window: no resize corner)
+  resize:SetShown(not One.Locked())
+  window.resize = resize
   resize:SetScript("OnMouseUp", function ()
     window:StopMovingOrSizing()
     SavePosition(window)
@@ -1096,6 +1161,7 @@ local function CreateWindow(conversation)
   end)
 
   ApplyFonts(window)
+  One.ApplyMode(window)
   window:Hide()
   return window
 end
@@ -1271,6 +1337,424 @@ local function EnsureWindow(conversation)
   conversation.window.title:SetText(Title(conversation))
   FillWindow(conversation)
   return conversation.window
+end
+
+----
+-- One window (Options): the whisper windows share one place, one shown at a
+-- time, with a row of tabs in place of its title: one for each conversation
+-- listed. Each keeps its own messages and what was being typed in it. A new
+-- whisper lights its tab, and never changes the one being read.
+
+local TAB_PADDING = 8
+local TAB_CLOSE = 14      -- room for the x of a tab
+local TAB_MAX_NAME = 130
+local TAB_GLOW_ROOM = 8   -- room under the title for the tabs' glow
+local TAB_SLIDE = 0.18    -- seconds the line under the name takes to move
+local strip
+local tabs = {}
+
+function One.On()
+  return Profile().whisperOneWindow and true or false
+end
+
+-- Options > Lock the window: only with the one window
+function One.Locked()
+  return Profile().whisperLocked and One.On() or false
+end
+
+function One.ApplyLock()
+  for _, conversation in pairs(conversations) do
+    local window = conversation.window
+    if window and window.resize then window.resize:SetShown(not One.Locked()) end
+  end
+end
+
+-- The window is open (on whichever tab)
+function One.Open()
+  local active = One.active
+  return One.On() and active and active.window and active.window:IsShown() and active or nil
+end
+
+-- A window's title, or the tabs
+function One.ApplyMode(window)
+  local on = One.On()
+  window.title:SetShown(not on)
+  window.close:SetShown(not on)
+  -- (with the tabs, no line under the title: the tabs' own line and glow
+  -- are enough)
+  window.line:SetShown(not on)
+  window.bandOn = on
+  window.bandFrame:SetShown(on and window.bg:IsShown())
+  window.minimize:ClearAllPoints()
+  if on then
+    window.minimize:SetPoint("RIGHT", -4, 0)
+  else
+    window.minimize:SetPoint("RIGHT", window.close, "LEFT", -2, 0)
+  end
+end
+
+-- Tabs with something new out of sight: how many, by the minimize button (a
+-- click goes to the first)
+local function UpdateMore()
+  local from, room = strip:GetHorizontalScroll(), strip:GetWidth() or 0
+  local count, first = 0, nil
+  for _, tab in ipairs(tabs) do
+    if tab.conversation and tab.news then
+      local middle = tab.x + TAB_PADDING + tab.nameWidth / 2
+      if middle < from or middle > from + room then
+        count = count + 1
+        first = first or tab
+      end
+    end
+  end
+  strip.more.tab = first
+  strip.more:SetShown(first ~= nil)
+  if first then
+    strip.more.text:SetText("+"..count)
+    strip.more.text:SetTextColor(WhisperColor(first.conversation.bn, false))
+  end
+  -- (more tabs than room: the arrow with the list of all of them. Measured
+  -- against the whole room, so showing it doesn't change the answer)
+  local window = strip:GetParent()
+  local whole = (window and window.GetWidth and window:GetWidth() or 0) - 28
+  local overflow = (strip.content:GetWidth() or 0) > whole + 1
+  strip.list:SetShown(overflow)
+  strip.more:ClearAllPoints()
+  strip.more:SetPoint("TOPLEFT", strip, "TOPRIGHT", overflow and 18 or 0, 0)
+  local right = -26 - (overflow and 18 or 0) - (first and 24 or 0)
+  if strip.right ~= right then
+    strip.right = right
+    strip:SetPoint("TOPRIGHT", right, 0)
+    -- (the selected tab, at that end, isn't left cut: the room it will
+    -- have, as the strip's own width is only updated a moment later)
+    local selected = strip.selected
+    local after = whole + 26 + right
+    if selected and selected:IsShown() then
+      local edge = selected.x + TAB_PADDING + selected.nameWidth + 4
+      if edge > from + after and selected.x < from + room then
+        strip:SetHorizontalScroll(math.max(from, edge - after))
+      end
+    end
+  end
+end
+
+-- The wheel over the tabs, and the selected one brought into sight
+local function ScrollTabs(value)
+  local window = strip:GetParent()
+  local room = window and window.GetWidth and (window:GetWidth() - 2 + (strip.right or -26)) or strip:GetWidth() or 0
+  local most = math.max(0, (strip.content:GetWidth() or 0) - room)
+  strip:SetHorizontalScroll(math.max(0, math.min(most, value)))
+  UpdateMore()
+end
+
+local function MoveLine(self, elapsed)
+  local tab = strip.selected
+  if not tab then self:SetScript("OnUpdate", nil) return end
+  strip.moved = math.min(TAB_SLIDE, strip.moved + elapsed)
+  local k = strip.moved / TAB_SLIDE
+  k = 1 - (1 - k) * (1 - k)
+  strip.lineX = strip.fromX + (tab.x - strip.fromX) * k
+  strip.lineWidth = strip.fromWidth + (tab.nameWidth - strip.fromWidth) * k
+  strip.line:ClearAllPoints()
+  strip.line:SetPoint("BOTTOMLEFT", strip.content, "BOTTOMLEFT", strip.lineX + TAB_PADDING, 0)
+  strip.line:SetWidth(math.max(1, strip.lineWidth))
+  if strip.moved >= TAB_SLIDE then self:SetScript("OnUpdate", nil) end
+end
+
+local function NewTab(i)
+  local tab = CreateFrame("Button", nil, strip.content)
+  tab:SetHeight(TITLE_HEIGHT)
+  tab:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
+  tab:RegisterForDrag("LeftButton")
+  tab.name = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  tab.name:SetPoint("LEFT", TAB_PADDING, 0)
+  tab.name:SetJustifyH("LEFT")
+  tab.name:SetWordWrap(false)
+  -- (something new: the tabs' alert under the name, breathing slowly)
+  tab.alert = CreateFrame("Frame", nil, tab)
+  tab.alert:SetHeight(2)
+  tab.alert:SetPoint("BOTTOM", tab.name, "BOTTOM", 0, -4)
+  tab.alertLine = tab.alert:CreateTexture(nil, "OVERLAY")
+  tab.alertLine:SetTexture(TAB_ASSETS.."alertLine")
+  tab.alertLine:SetAllPoints()
+  tab.alertGlow = tab.alert:CreateTexture(nil, "ARTWORK")
+  tab.alertGlow:SetTexture(TAB_ASSETS.."alertGlow")
+  tab.alertGlow:SetBlendMode("ADD")
+  tab.alertGlow:SetHeight(16)
+  tab.alertGlow:SetPoint("LEFT")
+  tab.alertGlow:SetPoint("RIGHT")
+  tab.pulse = tab.alertGlow:CreateAnimationGroup()
+  tab.pulse:SetLooping("BOUNCE")
+  local breath = tab.pulse:CreateAnimation("Alpha")
+  breath:SetFromAlpha(0.7)
+  breath:SetToAlpha(0.25)
+  breath:SetDuration(0.8)
+  breath:SetSmoothing("IN_OUT")
+  tab.close = IconButton(tab, "close", 10)
+  tab.close:SetPoint("RIGHT", 0, 0)
+  tab.close:Hide()
+  tab.close:SetScript("OnClick", function () Remove(tab.conversation) end)
+  local function Hover()
+    local over = tab:IsMouseOver()
+    tab.close:SetShown(over)
+    tab.name:SetAlpha((over or tab.lit) and 1 or 0.6)
+  end
+  tab.Hover = Hover
+  tab:SetScript("OnEnter", Hover)
+  tab:SetScript("OnLeave", Hover)
+  tab.close:HookScript("OnLeave", Hover)
+  tab:SetScript("OnClick", function (_, button)
+    if button == "RightButton" then
+      PersonMenu(tab.conversation, true)
+    elseif button == "MiddleButton" then
+      Remove(tab.conversation)
+    else
+      Show(tab.conversation)
+    end
+  end)
+  -- (dragged: the window moves)
+  tab:SetScript("OnDragStart", function ()
+    local active = One.Open()
+    if active and not One.Locked() then active.window:StartMoving() end
+  end)
+  tab:SetScript("OnDragStop", function ()
+    local active = One.Open()
+    if not active then return end
+    active.window:StopMovingOrSizing()
+    SavePosition(active.window)
+  end)
+  tabs[i] = tab
+  return tab
+end
+
+local function CreateStrip()
+  strip = CreateFrame("ScrollFrame", nil, UIParent)
+  strip.content = CreateFrame("Frame", nil, strip)
+  strip.content:SetSize(1, TITLE_HEIGHT)
+  strip:SetScrollChild(strip.content)
+  strip:EnableMouseWheel(true)
+  strip.more = CreateFrame("Button", nil, strip)
+  strip.more:SetSize(24, TITLE_HEIGHT)
+  strip.more:SetPoint("TOPLEFT", strip, "TOPRIGHT", 0, 0)
+  strip.more.text = strip.more:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  strip.more.text:SetPoint("RIGHT", -4, 0)
+  strip.more:SetScript("OnClick", function (self)
+    if self.tab then Show(self.tab.conversation) end
+  end)
+  strip.more:Hide()
+  -- The arrow: a list of every conversation, to pick one out of sight
+  strip.list = IconButton(strip, "buttonScrollDown", 12)
+  strip.list:SetSize(18, TITLE_HEIGHT)
+  strip.list:SetPoint("TOPLEFT", strip, "TOPRIGHT", 0, 0)
+  strip.list:SetScript("OnClick", function (self)
+    if not _G.MenuUtil then return end
+    _G.MenuUtil.CreateContextMenu(self, function (_, root)
+      if root.SetScrollMode and #order > 20 then root:SetScrollMode(400) end
+      for _, key in ipairs(order) do
+        local conversation = conversations[key]
+        if conversation then
+          local text = conversation.short or conversation.name or "?"
+          local r, g, b
+          if conversation ~= One.active and conversation.unread then
+            if (conversation.news or 0) > 1 then text = text.." ("..conversation.news..")" end
+            r, g, b = WhisperColor(conversation.bn, false)
+          else
+            r, g, b = PersonColor(conversation, false)
+          end
+          if conversation == One.active then text = "> "..text end
+          root:CreateButton("|c"..Hex(r, g, b)..text.."|r", function () Show(conversation) end)
+        end
+      end
+    end)
+  end)
+  strip.list:Hide()
+  strip:SetScript("OnMouseWheel", function (self, delta) ScrollTabs(self:GetHorizontalScroll() - delta * 80) end)
+  strip:SetScript("OnSizeChanged", function (self)
+    ScrollTabs(self:GetHorizontalScroll())
+    -- (the window resized: the open tab stays in sight. Not when only the
+    -- arrow or the count came or went, which would undo the wheel)
+    local window = self:GetParent()
+    local width = window and window:GetWidth()
+    if width == self.windowWidth then return end
+    self.windowWidth = width
+    local tab = self.selected
+    if not (tab and tab:IsShown()) then return end
+    local from, room = self:GetHorizontalScroll(), self:GetWidth() or 0
+    local right = tab.x + tab:GetWidth()
+    if tab.x < from then
+      ScrollTabs(tab.x)
+    elseif right > from + room then
+      ScrollTabs(right - room)
+    end
+  end)
+  strip.line = strip.content:CreateTexture(nil, "OVERLAY")
+  strip.line:SetTexture(TAB_ASSETS.."alertLine")
+  strip.line:SetHeight(2)
+  strip.mover = CreateFrame("Frame", nil, strip)
+end
+
+-- The tabs, as they are now
+function One.Refresh()
+  local active = One.Open()
+  if not active then
+    if strip then strip:Hide() end
+    return
+  end
+  if not strip then CreateStrip() end
+  local window = active.window
+  if strip:GetParent() ~= window then
+    strip:SetParent(window)
+    strip:ClearAllPoints()
+    strip:SetPoint("TOPLEFT", 2, 0)
+    strip.right = -26
+    strip:SetPoint("TOPRIGHT", strip.right, 0)
+    -- (taller than the title, down over the gold line: the tabs' glow under
+    -- the names is cut at the strip's edge. The wheel and clicks only on
+    -- the title)
+    strip:SetHeight(TITLE_HEIGHT + TAB_GLOW_ROOM)
+    strip:SetHitRectInsets(0, 0, 0, TAB_GLOW_ROOM)
+    strip:SetFrameLevel(window.titleBar:GetFrameLevel() + 2)
+  end
+  strip:Show()
+
+  local file, size, flags = Font()
+  local x, used, selected = 0, 0, nil
+  for _, key in ipairs(order) do
+    local conversation = conversations[key]
+    if conversation then
+      used = used + 1
+      local tab = tabs[used] or NewTab(used)
+      tab.conversation = conversation
+      local isActive = conversation == active
+      local news = not isActive and conversation.unread
+      tab.lit, tab.news = isActive or news, news
+      if file then
+        tab.name:SetFont(file, size, flags)
+        strip.more.text:SetFont(file, size, flags)
+      end
+      local text = conversation.short or conversation.name or "?"
+      if news and (conversation.news or 0) > 1 then text = text.." ("..conversation.news..")" end
+      tab.name:SetWidth(0)
+      tab.name:SetText(text)
+      tab.name:SetTextColor(PersonColor(conversation, false))
+      tab.nameWidth = math.min(TAB_MAX_NAME, (Width(tab.name) or 60) + 2)
+      tab.name:SetWidth(tab.nameWidth)
+      tab.x = x
+      tab:ClearAllPoints()
+      tab:SetPoint("TOPLEFT", strip.content, "TOPLEFT", x, 0)
+      local width = tab.nameWidth + TAB_PADDING + TAB_CLOSE
+      tab:SetWidth(width)
+      x = x + width
+      if news then
+        local r, g, b = WhisperColor(conversation.bn, false)
+        tab.alertLine:SetVertexColor(r, g, b, 1)
+        tab.alertGlow:SetVertexColor(r, g, b, 1)
+        tab.alert:SetWidth(math.max(10, tab.nameWidth))
+        tab.alert:Show()
+        if not tab.pulse:IsPlaying() then tab.pulse:Play() end
+      else
+        tab.pulse:Stop()
+        tab.alert:Hide()
+      end
+      tab:Show()
+      tab.Hover()
+      if isActive then selected = tab end
+    end
+  end
+  for i = used + 1, #tabs do
+    tabs[i]:Hide()
+    tabs[i].conversation = nil
+  end
+  strip.content:SetWidth(math.max(1, x))
+  ScrollTabs(strip:GetHorizontalScroll())
+
+  -- The line under the selected name slides to it, as in the chat's tabs
+  strip.line:SetShown(selected ~= nil)
+  if selected then
+    strip.line:SetVertexColor(WhisperColor(active.bn, false))
+    local last = strip.shownFor
+    strip.selected = selected
+    local slide = last and last ~= active and (Profile().tabLineAnimation or "slide") == "slide"
+    if last ~= active or strip.lineX ~= selected.x or strip.lineWidth ~= selected.nameWidth then
+      strip.fromX = slide and strip.lineX or selected.x
+      strip.fromWidth = slide and strip.lineWidth or selected.nameWidth
+      strip.moved = slide and 0 or TAB_SLIDE
+      MoveLine(strip.mover, 0)
+      if slide then strip.mover:SetScript("OnUpdate", MoveLine) end
+    end
+    if last ~= active then
+      strip.shownFor = active
+      local left, right = selected.x, selected.x + selected:GetWidth()
+      -- (the room the strip will have: its width is updated a moment later)
+      local from, room = strip:GetHorizontalScroll(), window:GetWidth() - 2 + (strip.right or -26)
+      if left < from then
+        ScrollTabs(left)
+      elseif right > from + room then
+        ScrollTabs(right - room)
+      end
+    end
+  end
+  UpdateMore()
+end
+
+-- The window goes to this conversation: in the place, and as big as, the
+-- one it takes over from
+function One.Switch(conversation)
+  local previous = One.active
+  if previous == conversation then return end
+  One.active = conversation
+  local window = conversation.window
+  local from = previous and previous.window
+  if from then
+    local point, _, relativePoint, x, y = from:GetPoint(1)
+    if point then
+      window:ClearAllPoints()
+      window:SetPoint(point, UIParent, relativePoint, x, y)
+      window:SetSize(from:GetSize())
+    end
+    from:Hide()
+  else
+    local saved = Profile().whisperWindow
+    if saved and saved.point then
+      window:ClearAllPoints()
+      window:SetPoint(saved.point, UIParent, saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
+      window:SetSize(saved.width or 360, saved.height or 200)
+    end
+  end
+end
+
+-- The tab to go to when this one closes: the next one, else the one before
+function One.Neighbour(conversation)
+  for i, key in ipairs(order) do
+    if key == conversation.key then
+      return conversations[order[i + 1] or order[i - 1] or ""]
+    end
+  end
+end
+
+-- The option turned on or off
+function One.Toggle()
+  One.active = nil
+  if strip then strip:Hide() end
+  local keep
+  for i = #order, 1, -1 do
+    local conversation = conversations[order[i]]
+    if conversation and conversation.window and conversation.window:IsShown() then
+      keep = conversation
+      break
+    end
+  end
+  for _, conversation in pairs(conversations) do
+    local window = conversation.window
+    if window then
+      One.ApplyMode(window)
+      if One.On() and conversation ~= keep then window:Hide() end
+    end
+  end
+  if One.On() and keep then
+    One.active = keep
+    One.Refresh()
+  end
 end
 
 ----
@@ -1781,6 +2265,7 @@ end
 -- conversation.bubble = true
 local function UpdateBubble()
   UpdateEnvelope()
+  One.Refresh()
 end
 
 local function CreateBubble()
@@ -1791,6 +2276,7 @@ end
 function Layout()
   if enabled and #order > 0 and not envelope then CreateEnvelope() end
   UpdateEnvelope()
+  One.Refresh()
 end
 
 ----
@@ -1807,7 +2293,9 @@ end
 
 function Show(conversation, focus)
   local window = EnsureWindow(conversation)
-  conversation.unread = false
+  conversation.unread, conversation.news = false, nil
+  One.ApplyMode(window)
+  if One.On() then One.Switch(conversation) end
   window.visibleUntil = GetTime() + (Profile().chatHoldTime or 10)
   window.alpha, window.target = 1, 1
   window:SetAlpha(1)
@@ -1825,11 +2313,15 @@ end
 -- Closed: no bubble or window; what was said stays saved and comes back with
 -- the next whisper
 function Remove(conversation)
+  -- (the tab being read: the next one takes its place)
+  local next = One.Open() == conversation and One.Neighbour(conversation)
   if conversation.window then conversation.window:Hide() end
   conversation.bubble = nil
-  conversation.unread = false
+  conversation.unread, conversation.news = false, nil
   if conversation.saved then conversation.saved.open = nil end
   RemoveFromOrder(conversation.key)
+  if next then Show(next) end
+  if One.active == conversation then One.active = nil end
   Layout()
 end
 
@@ -1852,7 +2344,7 @@ local function Open(conversation)
         table.remove(order, i)
         gone = true
         break
-      elseif not oldest.unread and oldest ~= conversation then
+      elseif not oldest.unread and oldest ~= conversation and oldest ~= One.Open() then
         Remove(oldest)
         gone = true
         break
@@ -1957,10 +2449,17 @@ local function OnWhisper(event, text, sender, guid, bnID, lineID)
     window.visibleUntil = GetTime() + (Profile().chatHoldTime or 10)
   elseif not kind.out then
     conversation.unread = true
+    conversation.news = (conversation.news or 0) + 1
     RevealTabBar()
     ShakeEnvelope()
     -- (Options: open by itself, without taking the keyboard)
-    if Profile().whisperAutoOpen then Show(conversation, false) end
+    local reading = One.Open()
+    if reading then
+      -- (one window, on another tab: it stays there, seen for a while)
+      reading.window.visibleUntil = GetTime() + (Profile().chatHoldTime or 10)
+    elseif Profile().whisperAutoOpen then
+      Show(conversation, false)
+    end
   end
   UpdateBubble(conversation)
 end
@@ -1990,8 +2489,22 @@ end
 -- The conversations open last session
 local function RestoreOpen()
   FixOldKeys()
+  -- (in the order they last spoke: the newest last)
+  local open = {}
   for key, saved in pairs(Saved()) do
     if type(saved) == "table" and saved.open and type(saved.lines) == "table" then
+      local last = saved.lines[#saved.lines]
+      table.insert(open, { key = key, time = last and tonumber(last.time) or 0 })
+    end
+  end
+  table.sort(open, function (a, b)
+    if a.time ~= b.time then return a.time < b.time end
+    return a.key < b.key
+  end)
+  for _, entry in ipairs(open) do
+    local key = entry.key
+    local saved = Saved()[key]
+    if saved then
       local fields = {
         bn = saved.bn, tag = saved.tag, target = saved.target, short = saved.short,
         class = saved.class, name = saved.name or saved.short,
@@ -2168,6 +2681,7 @@ local function ClassFromLink(link)
   conversation.class = class
   if conversation.saved then conversation.saved.class = class end
   if conversation.window then conversation.window.title:SetTextColor(PersonColor(conversation, false)) end
+  One.Refresh()
 end
 
 local tellHooked = false
@@ -2220,17 +2734,24 @@ function Whispers:OnEnable()
     if key == "whisperWindows" then
       SetEnabled(Profile().whisperWindows ~= false)
       if enabled and #order == 0 then RestoreOpen() end
+    elseif key == "whisperOneWindow" then
+      One.Toggle()
+      One.ApplyLock()
+    elseif key == "whisperLocked" then
+      One.ApplyLock()
     elseif key == "whisperTabs" then
       if filterWatch then UpdateSeparateWindowFilter() end
     elseif key == "font" or key == "messageFontSize" or key == "whisperFontSize" or key == "whisperFont" then
       for _, conversation in pairs(conversations) do
         if conversation.window then ApplyFonts(conversation.window) end
       end
+      One.Refresh()
     elseif key == "whisperText" then
       for _, conversation in pairs(conversations) do
         if conversation.window then FillWindow(conversation) end
       end
       UpdateEnvelope()
+      One.Refresh()
     elseif key == "whisperLook" then
       for _, conversation in pairs(conversations) do
         if conversation.window then

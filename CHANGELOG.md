@@ -2,6 +2,25 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
+## 1.3.0-forever (2026-12-06)
+
+### Added
+- One whisper window (Options > Whisper windows, off by default): a single window with a tab for each person, the tabs' glow for unread whispers, a count of unread tabs out of sight, and an arrow with a list of every conversation when the tabs don't fit (`Whispers.lua`).
+- Lock the window (shown with the one window): it can't be moved or resized (`Whispers.lua`, `OptionsPanel.lua`).
+- Whispers also in chat tabs (Options, off by default): besides their windows, in the tabs set to show them, never General (`Whispers.lua`).
+- The game's chat scroll key bindings (Page Up, Page Down, Scroll to bottom) move the Glass chat (`SlidingMessageFrame.lua`).
+
+### Changed
+- Option labels and tooltips rewritten in a clearer, consistent style (`OptionsPanel.lua`).
+- Whisper names use the class color by default (`init.lua`).
+
+### Fixed
+- Scrolling up in long sessions no longer ends in empty room (`SlidingMessageFrame.lua`).
+- The chat no longer scrolls up by itself while the game's own window is scrolled up, and a turn of the wheel at the bottom no longer stops new messages from bringing it down (`SlidingMessageFrame.lua`).
+- Levels of players with a surname are read live (yours, the group's, target...) (`TextProcessing.lua`).
+- The chat no longer depends on GlassFrame with Details! embedded (`UIManager.lua`).
+- Hidden whispers show in their window after [Show Message] (`Whispers.lua`).
+
 ## 1.2.2-forever (2026-12-01)
 
 ### Changed
