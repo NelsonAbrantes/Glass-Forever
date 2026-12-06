@@ -16,21 +16,21 @@ local CHANGELOG = {
     items = {[[
 What's new
 
-- One whisper window with a tab for each person (option).
-- A list of every whisper tab when they don't fit.
-- Lock the whisper window (option).
-- Whispers can also show in chat tabs (option).
-- The game's chat scroll keys work.
-- Clearer option texts.
-- Whisper names in class color by default.
+- Single whisper window with a tab per conversation (optional).
+- Conversation list for tabs that don't fit in the window.
+- Option to lock the whisper window in place.
+- Option to also show whispers in chat tabs.
+- Support for the game's chat scroll key bindings.
+- Revised option labels and descriptions.
+- Whisper names now use class colors by default.
 
 Bug fixes
 
-- Scrolling up in long sessions no longer ends in empty space.
-- The chat no longer scrolls up by itself.
-- Levels of players with a surname update live.
-- Hidden whispers show in their window after [Show Message].
-- Fixed the chat with Details! embedded.
+- Fixed empty space when scrolling up in long sessions.
+- Fixed the chat scrolling up on its own.
+- Levels of players with a surname now update in real time.
+- Hidden whispers now appear in their window after [Show Message].
+- Fixed chat issues with Details! embedded in a chat tab.
 ]]},
   },
   {
