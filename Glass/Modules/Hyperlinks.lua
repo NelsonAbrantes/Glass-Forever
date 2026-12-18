@@ -29,6 +29,188 @@ local linkTypes = {
 }
 
 ---
+-- The game's controller UI keeps track of every menu of the game that opens.
+-- One opened by an addon left its mark there, and the game then blocked its
+-- own controller code, again and again until a /reload ("Glass has been
+-- blocked from an action..."). With the controller UI on, Glass' menus are a
+-- plain frame of its own, which the controller UI doesn't follow.
+function Hyperlinks.ControllerUI()
+  local InputUtil = _G.InputUtil
+  return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() and true or false
+end
+
+local MENU_ROW, MENU_PAD, MENU_MIN_WIDTH = 20, 8, 120
+local plainMenu
+
+local function CreatePlainMenu()
+  local menu = _G.CreateFrame("Frame", "GlassPlainMenu", UIParent)
+  menu:SetFrameStrata("FULLSCREEN_DIALOG")
+  menu:SetClampedToScreen(true)
+  menu:EnableMouse(true)
+  menu:Hide()
+  local border = menu:CreateTexture(nil, "BACKGROUND", nil, 0)
+  border:SetAllPoints()
+  border:SetColorTexture(0.35, 0.35, 0.35, 1)
+  local bg = menu:CreateTexture(nil, "BACKGROUND", nil, 1)
+  bg:SetPoint("TOPLEFT", 1, -1)
+  bg:SetPoint("BOTTOMRIGHT", -1, 1)
+  bg:SetColorTexture(0.06, 0.06, 0.06, 1)
+  menu.rows = {}
+  -- A click anywhere else closes it (listening only while it's open)
+  menu:SetScript("OnShow", function (self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+  menu:SetScript("OnHide", function (self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
+  menu:SetScript("OnEvent", function (self)
+    if not self:IsMouseOver() then self:Hide() end
+  end)
+  table.insert(_G.UISpecialFrames, "GlassPlainMenu") -- (Escape closes it)
+  return menu
+end
+
+local function PlainMenuRow(menu, i)
+  local row = menu.rows[i]
+  if row then return row end
+  row = _G.CreateFrame("Button", nil, menu)
+  row:SetHeight(MENU_ROW)
+  row:SetPoint("TOPLEFT", MENU_PAD, -MENU_PAD - (i - 1) * MENU_ROW)
+  row:SetPoint("TOPRIGHT", -MENU_PAD, -MENU_PAD - (i - 1) * MENU_ROW)
+  row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+  row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  row.text:SetPoint("LEFT", 4, 0)
+  row.line = row:CreateTexture(nil, "ARTWORK")
+  row.line:SetHeight(1)
+  row.line:SetPoint("LEFT")
+  row.line:SetPoint("RIGHT")
+  row.line:SetColorTexture(0.35, 0.35, 0.35, 1)
+  row:SetScript("OnClick", function (self)
+    local func = self.func
+    menu:Hide()
+    if func then func() end
+  end)
+  menu.rows[i] = row
+  return row
+end
+
+local function OpenPlainMenu(generator)
+  local entries = {}
+  local root = {}
+  function root.CreateTitle(_, text) entries[#entries + 1] = { text = text, title = true } end
+  function root.CreateDivider() entries[#entries + 1] = { divider = true } end
+  function root.CreateButton(_, text, func) entries[#entries + 1] = { text = text, func = func } end
+  generator(nil, root)
+  if #entries == 0 then return end
+
+  plainMenu = plainMenu or CreatePlainMenu()
+  local menu, width = plainMenu, MENU_MIN_WIDTH
+  for i, entry in ipairs(entries) do
+    local row = PlainMenuRow(menu, i)
+    row.func = entry.func
+    row.text:SetFontObject(entry.title and "GameFontNormal" or "GameFontHighlight")
+    row.text:SetText(entry.text or "")
+    row.line:SetShown(entry.divider == true)
+    row:SetEnabled(entry.func ~= nil)
+    row:Show()
+    width = math.max(width, row.text:GetStringWidth() + 8)
+  end
+  for i = #entries + 1, #menu.rows do menu.rows[i]:Hide() end
+  menu:SetSize(width + MENU_PAD * 2, #entries * MENU_ROW + MENU_PAD * 2)
+  local x, y = _G.GetCursorPosition()
+  local scale = menu:GetEffectiveScale()
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+  menu:Show()
+  menu:Raise()
+end
+
+---
+-- A menu at the cursor: the game's, or with the controller UI Glass' own.
+-- The generator gets a root with CreateTitle, CreateButton, CreateDivider.
+function Hyperlinks.ContextMenu(owner, generator)
+  if Hyperlinks.ControllerUI() then
+    OpenPlainMenu(generator)
+  elseif _G.MenuUtil and _G.MenuUtil.CreateContextMenu then
+    _G.MenuUtil.CreateContextMenu(owner, generator)
+  end
+end
+
+---
+-- The menu of a person with the controller UI on, in place of the game's.
+-- person: name (as shown), target (the character, nil if not in the game),
+-- gameAccountID (a Battle.net friend's game), whisper and extra (functions;
+-- extra adds its own entries to the menu)
+function Hyperlinks.PersonMenu(person)
+  OpenPlainMenu(function (_, root)
+    root:CreateTitle(person.name or person.target or "?")
+    if person.whisper then root:CreateButton(_G.WHISPER or "Whisper", person.whisper) end
+    local party, friends = _G.C_PartyInfo, _G.C_FriendList
+    local InviteFriend = _G.C_BattleNet and _G.C_BattleNet.InviteFriend
+    if person.gameAccountID and InviteFriend then
+      root:CreateButton(_G.PARTY_INVITE or "Invite", function () InviteFriend(person.gameAccountID) end)
+    elseif person.target and party and party.InviteUnit then
+      root:CreateButton(_G.PARTY_INVITE or "Invite", function () party.InviteUnit(person.target) end)
+    end
+    if person.target then
+      if not person.bn and friends and friends.AddOrDelIgnore then
+        local ignored = friends.IsOnIgnoredList and friends.IsOnIgnoredList(person.target)
+        root:CreateButton(ignored and (_G.IGNORE_REMOVE or "Stop ignoring") or (_G.IGNORE or "Ignore"), function ()
+          friends.AddOrDelIgnore(person.target)
+        end)
+      end
+      root:CreateButton(_G.COPY_CHARACTER_NAME or "Copy Character Name", function ()
+        Core:Dispatch(OpenCopy({ title = "Glass Forever: Copy name", text = person.target, height = 140 }))
+      end)
+    end
+    if person.extra then person.extra(root) end
+  end)
+end
+
+-- A right click on a name in the chat, with the controller UI on: true if
+-- the link was a person's
+local function ControllerNameMenu(link, text, chatFrame)
+  if not Hyperlinks.ControllerUI() or _G.IsModifiedClick("CHATLINK") then return false end
+  local kind, name, bnID = strsplit(":", link)
+  if (kind ~= "player" and kind ~= "BNplayer") or not name or name == "" then return false end
+  local person = {
+    name = name,
+    whisper = function () pcall(_G.SetItemRef, link, text, "LeftButton", chatFrame) end,
+  }
+  if kind == "player" then
+    person.target = name
+  else
+    person.bn = true
+    local BattleNet = _G.C_BattleNet
+    local info = BattleNet and BattleNet.GetAccountInfoByID and BattleNet.GetAccountInfoByID(tonumber(bnID) or 0)
+    local game = info and info.gameAccountInfo
+    if game and game.isOnline and game.clientProgram == _G.BNET_CLIENT_WOW then
+      person.gameAccountID = game.gameAccountID
+    end
+  end
+  Hyperlinks.PersonMenu(person)
+  return true
+end
+
+-- A click on an item, spell... with the controller UI on: its tooltip opened
+-- here, as the game's way of opening it is followed by the controller UI too.
+-- True if the link was one.
+local function ControllerTooltip(link, text)
+  if not Hyperlinks.ControllerUI() then return false end
+  local kind = strmatch(link, "^(%a+):")
+  if not linkTypes[kind] or kind == "battlepet" then return false end
+  if _G.IsModifiedClick() then
+    if _G.HandleModifiedItemClick then pcall(_G.HandleModifiedItemClick, text) end
+    return true
+  end
+  local tooltip = _G.ItemRefTooltip
+  if tooltip:IsShown() and tooltip.glassLink == link then
+    tooltip:Hide() -- (a second click closes it)
+    return true
+  end
+  tooltip.glassLink = link
+  tooltip:SetOwner(UIParent, "ANCHOR_PRESERVE")
+  if pcall(tooltip.SetHyperlink, tooltip, link) then tooltip:Show() else tooltip:Hide() end
+  return true
+end
+
+---
 -- Right click on a recipe someone linked from their profession window (e.g.
 -- "[Alchemy: Greater Healing Potion]"): a menu to track it in the objective
 -- tracker (its reagents show there), or stop tracking it. Returns false when
@@ -40,7 +222,7 @@ local function RecipeMenu(recipeID, text)
     return false
   end
   local name = type(text) == "string" and strmatch(text, "%[(.-)%]") or nil
-  MenuUtil.CreateContextMenu(nil, function (_, rootDescription)
+  Hyperlinks.ContextMenu(nil, function (_, rootDescription)
     if name then rootDescription:CreateTitle(name) end
     local tracked = TradeSkill.IsRecipeTracked(recipeID, false)
     rootDescription:CreateButton(tracked and "Untrack Recipe" or "Track Recipe", function ()
@@ -122,7 +304,10 @@ function Hyperlinks:OnEnable()
     if button == "RightButton" then
       local recipeID = tonumber(strmatch(link, "^enchant:(%d+)"))
       if recipeID and RecipeMenu(recipeID, text) then return end
+      if ControllerNameMenu(link, text, chatFrame) then return end
     end
+
+    if ControllerTooltip(link, text) then return end
 
     -- Use global reference in case some addon has hooked into it for custom
     -- hyperlinks (e.g. Mythic Dungeon Tools, Prat)
@@ -322,7 +507,8 @@ function Hyperlinks:OnEnable()
         BattlePetToolTip_ShowLink(text)
       else
         self.state.showingTooltip = GameTooltip
-        ShowUIPanel(GameTooltip)
+        -- (the controller UI follows what this opens, like the menus above)
+        if not Hyperlinks.ControllerUI() then ShowUIPanel(GameTooltip) end
         GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
         GameTooltip:SetHyperlink(link)
         GameTooltip:Show()

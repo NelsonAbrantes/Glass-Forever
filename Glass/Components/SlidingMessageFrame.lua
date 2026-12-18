@@ -1626,7 +1626,10 @@ function SlidingMessageFrameMixin:FadeTop()
     local alpha = 1
     message:SetTopMask(on and self or nil, zone)
     if on then
-      local height = message:LayoutHeight()
+      -- (a message the game hides completely, as in a dungeon, takes the room
+      -- of its text, not the spare lines the scroll keeps for it: counted,
+      -- they took the fade down into the middle of the chat)
+      local height = message.glassFree and (message.glassHeight or 0) or message:LayoutHeight()
       local bottom = sliderHeight - below -- (from the slider's top)
       below = below + height
       -- Past the edge, out of sight: so are all the older ones

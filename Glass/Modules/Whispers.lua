@@ -339,6 +339,7 @@ local TOOLTIP_LINKS = {
 }
 
 local ShowHidden -- (below)
+local PersonMenu -- (below)
 
 local function NewLine(view)
   local line = CreateFrame("Frame", nil, view.content)
@@ -407,13 +408,19 @@ local function NewLine(view)
   end)
   line:SetScript("OnHyperlinkLeave", function () GameTooltip:Hide() end)
   -- Right click on a message: "Copy", the copy window with its words (as
-  -- plain text: links as their names)
+  -- plain text: links as their names). On the name above it: the game's menu
+  -- for that person (invite, add friend...), as on the window's title.
   line:EnableMouse(true)
   line:SetScript("OnMouseUp", function (self, button)
-    if button ~= "RightButton" or not _G.MenuUtil then return end
+    if button ~= "RightButton" then return end
+    if self.conversation and PersonMenu and self.name:IsShown() and self.name:IsMouseOver() then
+      PersonMenu(self.conversation)
+      return
+    end
+    if not _G.MenuUtil then return end
     local raw = self.text:GetText()
     if not (Readable(raw) and type(raw) == "string" and raw ~= "") then return end
-    _G.MenuUtil.CreateContextMenu(self, function (_, root)
+    Core:GetModule("Hyperlinks").ContextMenu(self, function (_, root)
       root:CreateButton("Copy", function ()
         Core:Dispatch(Constants.ACTIONS.OpenCopy({
           title = "Glass Forever: Copy message", text = Utils.PlainText(raw) or raw, height = 160,
@@ -452,6 +459,7 @@ function ViewMixin:AddMessage(message)
   line.text:SetTextColor(message.r or 1, message.g or 1, message.b or 1)
   local showName = line.first and side == "left" and message.name ~= nil
   line.name:SetText(showName and message.name or "")
+  line.conversation = message.conversation
   line.name:SetShown(showName)
   if showName then line.name:SetTextColor(message.nameR or 1, message.nameG or 1, message.nameB or 1) end
   line.time:SetText(message.time or "")
@@ -664,6 +672,34 @@ local function UpdateFade(conversation, elapsed)
   window.target = (busy or Profile().messageFade == false) and 1 or FADED_ALPHA
 end
 
+-- Whispers written while the game blocks addons from sending chat (combat
+-- in instances): sent by Glass as soon as it is allowed again. (Handing them
+-- to the game's own chat box didn't work: opened by an addon, the box itself
+-- was blamed and the game blocked the whisper when Enter was pressed)
+local pending = {}
+local pendingTimer
+
+local function ChatLocked()
+  local Locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+  return Locked and Locked() or false
+end
+
+local function SendPending()
+  pendingTimer = nil
+  if #pending == 0 then return end
+  if ChatLocked() then
+    pendingTimer = C_Timer.NewTimer(2, SendPending)
+    return
+  end
+  local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G.SendChatMessage
+  local queued = pending
+  pending = {}
+  for _, whisper in ipairs(queued) do
+    local ok, err = pcall(send, whisper.message, "WHISPER", nil, whisper.target)
+    if not ok then print("|cffdfba69Glass Forever|r: the whisper couldn't be sent:", err) end
+  end
+end
+
 local function SendWhisper(conversation, message)
   if conversation.bn then
     local info = FindBNetFriend(conversation.tag)
@@ -677,13 +713,12 @@ local function SendWhisper(conversation, message)
   else
     local target = WhisperTarget(conversation.target)
     -- In combat in instances the game stops addons from sending chat (it
-    -- blocks the call and blames the addon): the whisper goes to the game's
-    -- own chat box instead, ready to send with Enter
-    local Locked = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    if Locked and Locked() then
-      local ChatUtil = _G.ChatFrameUtil
-      local OpenChat = (ChatUtil and ChatUtil.OpenChat) or _G.ChatFrame_OpenChat
-      if OpenChat then OpenChat("/w "..target.." "..message) end
+    -- blocks the call and blames the addon): kept, sent after the fight
+    if ChatLocked() then
+      pending[#pending + 1] = { target = target, message = message }
+      print("|cffdfba69Glass Forever|r: you can't whisper from this window during combat here. Your whisper to "
+        ..target.." will be sent when the fight ends.")
+      if not pendingTimer then pendingTimer = C_Timer.NewTimer(2, SendPending) end
       return
     end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or _G.SendChatMessage
@@ -925,7 +960,7 @@ end
 -- The game's menu for the person of a conversation (invite, add friend...),
 -- as when right clicking their name in the chat; from the whisper list it
 -- ends with "Close conversation"
-local function PersonMenu(conversation, fromList)
+function PersonMenu(conversation, fromList)
   local link
   if conversation.bn then
     local info = FindBNetFriend(conversation.tag)
@@ -943,10 +978,35 @@ local function PersonMenu(conversation, fromList)
     -- (no one to make the game's menu for: only closing, from the list)
     local MenuUtil = _G.MenuUtil
     if fromList and MenuUtil and MenuUtil.CreateContextMenu then
-      MenuUtil.CreateContextMenu(UIParent, function (_, rootDescription)
+      Core:GetModule("Hyperlinks").ContextMenu(UIParent, function (_, rootDescription)
         rootDescription:CreateButton("Close conversation", function () Remove(conversation) end)
       end)
     end
+    return
+  end
+  -- With the game's controller UI on, its own menu opened from here breaks
+  -- the controller until a /reload: Glass' menu instead (see Hyperlinks.lua)
+  local Hyperlinks = Core:GetModule("Hyperlinks")
+  if Hyperlinks.ControllerUI() then
+    local info = conversation.bn and FindBNetFriend(conversation.tag)
+    local game = info and info.gameAccountInfo
+    local inWoW = game and game.isOnline and game.clientProgram == _G.BNET_CLIENT_WOW
+    local who, friendList = WhoName(conversation), _G.C_FriendList
+    Hyperlinks.PersonMenu({
+      name = conversation.name,
+      bn = conversation.bn,
+      target = not conversation.bn and conversation.target or nil,
+      gameAccountID = inWoW and game.gameAccountID or nil,
+      extra = function (root)
+        if who and friendList and friendList.SendWho then
+          root:CreateButton("Who", function () friendList.SendWho('n-"'..who..'"') end)
+        end
+        if fromList then
+          root:CreateDivider()
+          root:CreateButton("Close conversation", function () Remove(conversation) end)
+        end
+      end,
+    })
     return
   end
   -- (marked while it opens: Glass adds "Who" to it, see TitleMenu)
@@ -1229,7 +1289,7 @@ local function AddToWindow(conversation, entry, animate)
   local window = conversation.window
   if not window then return end
   local r, g, b = TextColor(conversation, entry)
-  local message = { text = ColorLinks(entry.text), r = r, g = g, b = b, side = entry.out and "right" or "left", animate = animate }
+  local message = { text = ColorLinks(entry.text), r = r, g = g, b = b, side = entry.out and "right" or "left", animate = animate, conversation = conversation }
   if Profile().whisperShowNames ~= false then
     message.name = conversation.short or "?"
     message.nameR, message.nameG, message.nameB = PersonColor(conversation, false)
@@ -1564,7 +1624,7 @@ local function CreateStrip()
   strip.list:SetPoint("TOPLEFT", strip, "TOPRIGHT", 0, 0)
   strip.list:SetScript("OnClick", function (self)
     if not _G.MenuUtil then return end
-    _G.MenuUtil.CreateContextMenu(self, function (_, root)
+    Core:GetModule("Hyperlinks").ContextMenu(self, function (_, root)
       if root.SetScrollMode and #order > 20 then root:SetScrollMode(400) end
       for _, key in ipairs(order) do
         local conversation = conversations[key]
