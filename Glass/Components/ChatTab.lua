@@ -409,6 +409,11 @@ function ChatTabMixin:Init(slidingMessageFrame)
   end
   self.styleKey = nil
 
+  -- Again now that the hooks are in: the one that places the name wasn't there
+  -- the first time. Tabs in the chat are laid out again by the tab bar, but a
+  -- separate window's kept its name a little below the middle.
+  self:UpdateLayout()
+
   -- Listeners
   if self.subscriptions == nil then
     self.subscriptions = {

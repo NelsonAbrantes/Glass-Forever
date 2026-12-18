@@ -2,6 +2,11 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
+## Next version
+
+### Fixed
+- The name on a separate window's tab is in the middle again after login or `/reload` (#6, thanks to Anemun) (`ChatTab.lua`).
+
 ## 1.3.1-forever (2026-12-18)
 
 ### Added
