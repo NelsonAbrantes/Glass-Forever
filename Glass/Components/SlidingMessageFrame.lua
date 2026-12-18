@@ -1130,6 +1130,21 @@ function SlidingMessageFrameMixin:SpaceLines()
   end
 end
 
+---
+-- Short channel names in a separate window: only in the lines on screen, each
+-- time the game fills them. The messages the game keeps aren't touched, and no
+-- message filter is needed (a filter's changes stay in the game's chat code).
+function SlidingMessageFrameMixin:ShortenWindowChannels()
+  if not self.state.detached or not Core.db.profile.shortChannelNames then return end
+  for _, line in ipairs(self.chatFrame.visibleLines or {}) do
+    local text = line:GetText()
+    if text and not (issecretvalue and issecretvalue(text)) then
+      local short = TP:ShortChannels(text)
+      if short ~= text then line:SetText(short) end
+    end
+  end
+end
+
 -- Once per window: the game laying out or filling its lines again
 function SlidingMessageFrameMixin:HookLineBackgrounds()
   local chatFrame = self.chatFrame
@@ -1138,7 +1153,10 @@ function SlidingMessageFrameMixin:HookLineBackgrounds()
   local function Update()
     if self:UsesLineBackgrounds() or chatFrame.glassLineBgs then self:UpdateLineBackgrounds() end
   end
-  hooksecurefunc(chatFrame, "RefreshDisplay", Update)
+  hooksecurefunc(chatFrame, "RefreshDisplay", function ()
+    self:ShortenWindowChannels()
+    Update()
+  end)
   if chatFrame.RefreshLayout then
     hooksecurefunc(chatFrame, "RefreshLayout", function ()
       if self:UsesLineBackgrounds() or chatFrame.glassLinesSpaced then self:SpaceLines() end

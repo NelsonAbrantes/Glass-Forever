@@ -6,6 +6,7 @@ Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were 
 
 ### Fixed
 - The name on a separate window's tab is in the middle again after login or `/reload` (#6, thanks to Anemun) (`ChatTab.lua`).
+- Short channel names also work in separate windows (#2) (`SlidingMessageFrame.lua`, `TextProcessing.lua`).
 
 ## 1.3.1-forever (2026-12-18)
 

@@ -815,6 +815,15 @@ function TP:Linkify(text)
   return ok and result or text
 end
 
+---
+-- Short channel names only (the lines of the separate windows, which are the
+-- game's own and don't go through the pipeline). Secret text stays as it is.
+function TP:ShortChannels(text)
+  if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return text end
+  local ok, result = pcall(channelProcessor, text)
+  return ok and result or text
+end
+
 function TP:ProcessText(text)
   -- A secret message (in dungeons) can't be read or changed: shown as it is
   if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return text end
