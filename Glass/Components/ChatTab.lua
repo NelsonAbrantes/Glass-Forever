@@ -195,6 +195,9 @@ function ChatTabMixin:Init(slidingMessageFrame)
         self.Text:SetWidth(math.max(1, shrunkWidth - textLeft - minPadding))
         width = shrunkWidth
       end
+      -- The hidden Combat Log tab takes no room: the game places the other
+      -- tabs after it
+      if self:IsHiddenCombatLog() then width = 1 end
       textLeft = textLeft + InkShift(self)
       if self.textLeft ~= textLeft then
         self.textLeft = textLeft
@@ -429,6 +432,17 @@ function ChatTabMixin:Init(slidingMessageFrame)
       end)
     }
   end
+end
+
+---
+-- True for the Combat Log's tab while the option hides it. In the chat, the
+-- tab still shows while the Combat Log is open (the controller's buttons and
+-- the list of tabs can open it): the tab bar would show no tab selected
+function ChatTabMixin:IsHiddenCombatLog()
+  if self.chatFrame ~= _G.ChatFrame2 or Core.db.profile.showCombatLog ~= false then return false end
+  if not self.chatFrame.isDocked then return true end
+  local dock = _G.GeneralDockManager
+  return not dock or dock.selected ~= self.chatFrame
 end
 
 ---

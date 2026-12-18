@@ -824,6 +824,59 @@ function UIManager:OnEnable()
     ShowSelectedFrame()
   end)
 
+  -- Option to hide the Combat Log. The game can't close that window and shows
+  -- it and its tab again on its own: hidden again whenever they show
+  local combatLog, combatLogTab = _G.ChatFrame2, _G.ChatFrame2Tab
+  local combatLogHidden = false -- (hidden by the option: only then shown back)
+  local combatLogWaiting = false
+  local function UpdateCombatLog()
+    if combatLogTab:IsHiddenCombatLog() then
+      -- Being dragged out of the chat: the game's drag never ends on a hidden
+      -- window. Hidden once the mouse button is let go
+      if not combatLog.isDocked and (combatLogTab.dragButton or _G.IsMouseButtonDown("LeftButton")) then
+        if not combatLogWaiting then
+          combatLogWaiting = true
+          C_Timer.After(0.2, function ()
+            combatLogWaiting = false
+            UpdateCombatLog()
+          end)
+        end
+        return
+      end
+      combatLogHidden = true
+      combatLogTab:Hide()
+      if not combatLog.isDocked then
+        combatLog:Hide()
+        if combatLog.minFrame then combatLog.minFrame:Hide() end
+      end
+    elseif combatLogHidden then
+      combatLogHidden = false
+      if combatLog.isDocked then
+        combatLogTab:Show()
+      elseif combatLog.minimized and combatLog.minFrame then
+        combatLog.minFrame:Show()
+      else
+        combatLog:Show()
+        combatLogTab:Show()
+      end
+    end
+  end
+  local function HideCombatLog()
+    if combatLogTab:IsHiddenCombatLog() then UpdateCombatLog() end
+  end
+  combatLog:HookScript("OnShow", HideCombatLog)
+  combatLogTab:HookScript("OnShow", HideCombatLog)
+  -- Another tab selected, or the Combat Log itself
+  self:SecureHook("FCFDock_SelectWindow", UpdateCombatLog)
+  Core:Subscribe(Constants.EVENTS.UPDATE_CONFIG, function (key)
+    if key == "showCombatLog" then
+      UpdateCombatLog()
+      combatLogTab:UpdateLayout()
+    end
+  end)
+  UpdateCombatLog()
+  combatLogTab:UpdateLayout()
+
   self:SecureHook("FCF_DockFrame", function (chatFrame)
     RememberSeparate(chatFrame, false)
     local smf = FindFrame(chatFrame)

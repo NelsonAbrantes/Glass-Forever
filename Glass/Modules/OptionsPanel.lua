@@ -735,6 +735,7 @@ local function BuildTabs(category, layout)
   Dropdown(category, alignSetting, function ()
     return { { "left", "Left" }, { "center", "Center" }, { "right", "Right" } }
   end, "The alignment of the tabs within the tab bar.")
+  Checkbox(category, "showCombatLog", "Combat Log", "Shows the Combat Log and its tab. Turn off to hide them, also when the Combat Log is a separate window. If the Combat Log is open, its tab is hidden once another tab is selected.", "showCombatLog")
   Checkbox(category, "tabBarFade", "Fade out", "The tab bar fades out with the chat after a period of inactivity. Turn off to keep it visible at all times.", "tabBarFade")
   Slider(category, "tabBarOffsetX", "Horizontal offset", -100, 100, 1, "Moves the tab bar, in pixels. Positive values move it right.", "tabBarOffsetX")
   Slider(category, "tabBarOffsetY", "Vertical offset", -50, 50, 1, "Moves the tab bar, in pixels. Positive values move it up.", "tabBarOffsetY")

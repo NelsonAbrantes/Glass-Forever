@@ -710,6 +710,7 @@ function C:RefreshConfig()
   Core:Dispatch(UpdateConfig("frameWidth"))
   Core:Dispatch(UpdateConfig("framePosition"))
   Core:Dispatch(UpdateConfig("bubbleStyle"))
+  Core:Dispatch(UpdateConfig("showCombatLog"))
 
   -- Edit box
   Core:Dispatch(UpdateConfig("editBoxFontSize"))

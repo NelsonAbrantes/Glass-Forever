@@ -89,6 +89,7 @@ Core.defaults = {
     tabBarOpacity = 0.4,
     tabBarBackgroundFull = false, -- the tab bar background on the whole bar, not fading out on the right
     tabAlerts = true, -- colored glow and tab bar reveal on new messages
+    showCombatLog = true, -- false hides the Combat Log and its tab
     tabUnreadCount = false, -- how many new messages, by the name of a tab you're not looking at
     tabStyle = "minimal", -- minimal, framed, solid, underline, pill, glossy or classic
     tabAccent = "default", -- accent color of the selected tab; "default" = the style's own

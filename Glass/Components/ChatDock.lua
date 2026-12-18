@@ -204,6 +204,8 @@ function ChatDockMixin:UpdateAlignment()
     local tab = _G[chatFrame:GetName().."Tab"]
     if tab and tab:IsShown() then
       tabsWidth = tabsWidth + tab:GetWidth() + 1
+    elseif tab and tab.IsHiddenCombatLog and tab:IsHiddenCombatLog() then
+      tabsWidth = tabsWidth + 2 -- (1px wide, see ChatTab)
     end
   end
 
@@ -288,7 +290,11 @@ function ChatDockMixin:TabLayout()
         -- (then the last tab went past the end of the bar, cut)
         local real = tab:IsShown() and tab:GetWidth() or 0
         if issecretvalue and issecretvalue(real) then real = 0 end
-        fixedWidth = fixedWidth + math.max(text + padding * 2, real)
+        if tab.IsHiddenCombatLog and tab:IsHiddenCombatLog() then
+          fixedWidth = fixedWidth + 1 -- hidden (option), see ChatTab
+        else
+          fixedWidth = fixedWidth + math.max(text + padding * 2, real)
+        end
       else
         local icon = tab.conversationIcon
         local iconWidth = icon and icon:IsShown() and icon:GetWidth() or 0
