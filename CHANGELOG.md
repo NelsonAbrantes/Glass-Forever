@@ -2,6 +2,18 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
+## 1.3.1-forever (2026-12-18)
+
+### Added
+- Option to hide the Combat Log and its tab, in the chat or as a separate window (Options > Tabs, shown by default) (#8) (`UIManager.lua`, `ChatTab.lua`, `ChatDock.lua`).
+- Whispers written in a whisper window while the game blocks addon chat (combat in instances) are kept and sent afterwards (`Whispers.lua`).
+- Player menu on names inside whisper windows (`Whispers.lua`).
+
+### Fixed
+- With the controller interface, Glass menus and item links no longer cause blocked action errors: Glass uses a menu of its own there (#7) (`Hyperlinks.lua`, `Whispers.lua`).
+- Whisper tab names no longer disappear after selecting a tab (`Whispers.lua`).
+- The fade at the top of the chat is right with messages hidden by the game (`SlidingMessageFrame.lua`).
+
 ## 1.3.0-forever (2026-12-06)
 
 ### Added

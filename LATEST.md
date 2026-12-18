@@ -1,19 +1,13 @@
-# 1.3.0-forever (2026-12-06)
+# 1.3.1-forever (2026-12-18)
 
 What's new
 
-- Single whisper window with a tab per conversation (optional).
-- Conversation list for tabs that don't fit in the window.
-- Option to lock the whisper window in place.
-- Option to also show whispers in chat tabs.
-- Support for the game's chat scroll key bindings.
-- Revised option labels and descriptions.
-- Whisper names now use class colors by default.
+- Option to hide the Combat Log and its tab.
+- Whispers written while the game blocks chat in combat are sent afterwards.
+- Player menu on names inside whisper windows.
 
 Bug fixes
 
-- Fixed empty space when scrolling up in long sessions.
-- Fixed the chat scrolling up on its own.
-- Levels of players with a surname now update in real time.
-- Hidden whispers now appear in their window after [Show Message].
-- Fixed chat issues with Details! embedded in a chat tab.
+- Fixed blocked action errors with the controller interface.
+- Fixed whisper tab names disappearing after selecting a tab.
+- Fixed the fade at the top of the chat with hidden messages.

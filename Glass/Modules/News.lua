@@ -12,6 +12,22 @@ local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
 -- luacheck: push ignore 631
 local CHANGELOG = {
   {
+    name = "1.3.1-forever",
+    items = {[[
+What's new
+
+- Option to hide the Combat Log and its tab.
+- Whispers written while the game blocks chat in combat are sent afterwards.
+- Player menu on names inside whisper windows.
+
+Bug fixes
+
+- Fixed blocked action errors with the controller interface.
+- Fixed whisper tab names disappearing after selecting a tab.
+- Fixed the fade at the top of the chat with hidden messages.
+]]},
+  },
+  {
     name = "1.3.0-forever",
     items = {[[
 What's new
