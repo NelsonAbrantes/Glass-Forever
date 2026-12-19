@@ -752,6 +752,21 @@ function UIManager:OnEnable()
     end)
   end
 
+  -- "Undock Window" in a tab's menu puts the window in the middle of the
+  -- screen, but the game doesn't save that place: after a reload it came back
+  -- where it was saved last, often right over the chat. Saved here (the hook
+  -- above keeps Glass' copy).
+  if _G.FCF_ToggleLock and _G.FCF_SavePositionAndDimensions then
+    self:SecureHook("FCF_ToggleLock", function ()
+      local chatFrame = _G.FCF_GetCurrentChatFrame and _G.FCF_GetCurrentChatFrame()
+      local smf = FindFrame(chatFrame)
+      if smf and smf.state and smf.state.detached and not chatFrame.isDocked
+        and not chatFrame.isTemporary and chatFrame:GetLeft() then
+        _G.FCF_SavePositionAndDimensions(chatFrame)
+      end
+    end)
+  end
+
   -- Minimizing a separate window shows a bar with its name: Glass look too
   if _G.FCF_MinimizeFrame then
     self:SecureHook("FCF_MinimizeFrame", function (chatFrame)
