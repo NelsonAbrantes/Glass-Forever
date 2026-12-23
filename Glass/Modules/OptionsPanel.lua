@@ -499,15 +499,30 @@ end
 local function BuildWhispers(category, layout)
   local Settings = _G.Settings
 
-  Checkbox(category, "whisperWindows", "Whisper windows", "Shows whispers in dedicated windows instead of the chat. An icon next to the tab bar shows how many conversations have unread messages; click it for the list and click a name to open the conversation. When off, whispers stay in the chat.", "whisperWindows")
-  Checkbox(category, "whisperOneWindow", "One window", "Uses a single whisper window with a tab for each conversation instead of separate windows. Right-click a tab for the player menu, middle-click to close it, and use the mouse wheel to scroll through the tabs.", "whisperOneWindow")
-  Checkbox(category, "whisperTabs", "Also show in chat tabs", "Whispers are also shown in chat tabs set to display whispers (right-click a tab > Settings), never in General. Applies to new messages.", "whisperTabs")
-  Checkbox(category, "whisperAutoOpen", "Open automatically", "Opens the whisper window as soon as a new whisper arrives, instead of waiting for you to click the whisper icon.")
-  local lock = Checkbox(category, "whisperLocked", "Lock the window", "Locks the whisper window in place: it cannot be moved by dragging and the resize handle is hidden.", "whisperLocked")
-  -- (only with One window)
-  if lock and lock.AddShownPredicate then
-    lock:AddShownPredicate(function () return Core.db.profile.whisperOneWindow and true or false end)
+  local Whispers = Core:GetModule("Whispers")
+  local modeSetting = Settings.RegisterProxySetting(
+    category,
+    "GLASS_WHISPERMODE",
+    Settings.VarType.String,
+    "Show whispers in",
+    "separate",
+    function () return Whispers:GetMode() end,
+    function (value) Whispers:SetMode(value) end
+  )
+  Dropdown(category, modeSetting, function () return Whispers.MODES end,
+    "Where whispers are shown.\nSeparate windows: one window per person.\nOne window: a single window with a tab per person. Right-click a tab for the player menu, middle-click to close it, and use the mouse wheel to scroll through the tabs.\nChat tabs: one chat tab per person.\nGeneral chat: together with the other messages.\nWith the windows, an icon next to the tab bar shows how many conversations have unread messages: click it for the list, right-click it to change this option.")
+
+  -- Options that only do something with some of the choices
+  local function OnlyWith(initializer, ...)
+    if not (initializer and initializer.AddShownPredicate) then return end
+    local modes = {}
+    for _, mode in ipairs({ ... }) do modes[mode] = true end
+    initializer:AddShownPredicate(function () return modes[Whispers:GetMode()] == true end)
   end
+  OnlyWith(Checkbox(category, "whisperTabs", "Also show in chat tabs", "Whispers are also shown in chat tabs set to display whispers (right-click a tab > Settings), never in General. Applies to new messages.", "whisperTabs"), "separate", "one")
+  OnlyWith(Checkbox(category, "whisperAutoOpen", "Open automatically", "Opens the whisper window as soon as a new whisper arrives, instead of waiting for you to click the whisper icon."), "separate", "one")
+  OnlyWith(Checkbox(category, "whisperLocked", "Lock the window", "Locks the whisper window in place: it cannot be moved by dragging and the resize handle is hidden.", "whisperLocked"), "one")
+
   local nameColorSetting = ProfileSetting(category, "whisperNameColor", Settings.VarType.String, "Name color", "whisperText")
   Dropdown(category, nameColorSetting, function ()
     return {

@@ -4,6 +4,9 @@ Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were 
 
 ## Next version
 
+### Added
+- "Show whispers in" (Options > Whispers): separate windows, one window, chat tabs or General chat, in one list instead of two checkboxes; also in the right-click menu of the whisper icon (`Whispers.lua`, `OptionsPanel.lua`, `Hyperlinks.lua`).
+
 ### Fixed
 - The name on a separate window's tab is in the middle again after login or `/reload` (#6, thanks to Anemun) (`ChatTab.lua`).
 - Short channel names also work in separate windows (#2) (`SlidingMessageFrame.lua`, `TextProcessing.lua`).

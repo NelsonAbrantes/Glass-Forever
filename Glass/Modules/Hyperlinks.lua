@@ -96,6 +96,10 @@ local function OpenPlainMenu(generator)
   function root.CreateTitle(_, text) entries[#entries + 1] = { text = text, title = true } end
   function root.CreateDivider() entries[#entries + 1] = { divider = true } end
   function root.CreateButton(_, text, func) entries[#entries + 1] = { text = text, func = func } end
+  function root.CreateRadio(_, text, isSelected, setSelected, data)
+    local color = isSelected(data) and "|cffdfba69" or "|cffffffff"
+    entries[#entries + 1] = { text = color..text.."|r", func = function () setSelected(data) end }
+  end
   generator(nil, root)
   if #entries == 0 then return end
 
@@ -123,7 +127,8 @@ end
 
 ---
 -- A menu at the cursor: the game's, or with the controller UI Glass' own.
--- The generator gets a root with CreateTitle, CreateButton, CreateDivider.
+-- The generator gets a root with CreateTitle, CreateButton, CreateRadio,
+-- CreateDivider.
 function Hyperlinks.ContextMenu(owner, generator)
   if Hyperlinks.ControllerUI() then
     OpenPlainMenu(generator)

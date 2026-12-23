@@ -47,7 +47,7 @@ local EVENTS = {
 -- Whispers Module
 --
 -- Whispers in their own small windows instead of chat tabs (Options >
--- Messages > Whisper windows, on by default). An envelope at the right end
+-- Whispers > Show whispers in, the default). An envelope at the right end
 -- of the tab bar counts the people with something new; a click lists the
 -- conversations, and a click on one opens it, with a box to answer in. The
 -- windows are Glass' own frames, not the game's chat windows: whisper tabs
@@ -2122,7 +2122,7 @@ local function CreateEnvelope()
   envelope = CreateFrame("Button", nil, tabBar)
   envelope.tabBar = tabBar
   envelope:SetFrameLevel(tabBar:GetFrameLevel() + 5)
-  envelope:RegisterForClicks("LeftButtonUp")
+  envelope:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
   envelope.outline = envelope:CreateTexture(nil, "ARTWORK")
   envelope.outline:SetTexture(ASSETS.."buttonWhisperOutline")
@@ -2206,7 +2206,12 @@ local function CreateEnvelope()
 
   PlaceEnvelope()
 
-  envelope:SetScript("OnClick", function (self)
+  envelope:SetScript("OnClick", function (self, button)
+    if button == "RightButton" then
+      if list then list:Hide() end
+      Whispers:OpenModeMenu(self)
+      return
+    end
     if not list then CreateList() end
     if list:IsShown() then
       list:Hide()
@@ -2786,6 +2791,70 @@ local function SetEnabled(on)
     end
   end
   Layout()
+end
+
+---
+-- Where whispers show (Options > Whispers, and the icon's right click menu):
+-- "separate": a window for each person, "one": one window with tabs,
+-- "tabs": a chat tab for each person, "general": in the General tab. The last
+-- two are the game's own option, so they're read from it.
+function Whispers:GetMode()
+  local profile = Profile()
+  if profile.whisperWindows ~= false then
+    return profile.whisperOneWindow and "one" or "separate"
+  end
+  return GetCVar and GetCVar("whisperMode") == "inline" and "general" or "tabs"
+end
+
+function Whispers:SetMode(mode)
+  if mode == self:GetMode() then return end
+  local profile = Profile()
+  local windows = mode == "separate" or mode == "one"
+  local one = mode == "one"
+  if windows and (profile.whisperOneWindow and true or false) ~= one then
+    profile.whisperOneWindow = one
+    Core:Dispatch(Constants.ACTIONS.UpdateConfig("whisperOneWindow"))
+  end
+  if (profile.whisperWindows ~= false) ~= windows then
+    profile.whisperWindows = windows
+    Core:Dispatch(Constants.ACTIONS.UpdateConfig("whisperWindows"))
+  end
+  if windows or not (GetCVar and SetCVar) then return end
+  -- (after the line above gave the game its own choice back: "New Tab" and
+  -- "Both" are tabs either way)
+  for _, cvar in ipairs(CVARS) do
+    local inline = GetCVar(cvar) == "inline"
+    if mode == "general" and not inline then
+      pcall(SetCVar, cvar, "inline")
+    elseif mode == "tabs" and inline then
+      pcall(SetCVar, cvar, "popout")
+    end
+  end
+end
+
+Whispers.MODES = {
+  { "separate", "Separate windows" },
+  { "one", "One window" },
+  { "tabs", "Chat tabs" },
+  { "general", "General chat" },
+}
+
+-- The icon's right click menu: the same choice as in the options
+function Whispers:OpenModeMenu(owner)
+  Core:GetModule("Hyperlinks").ContextMenu(owner, function (_, root)
+    root:CreateTitle("Show whispers in")
+    for _, entry in ipairs(Whispers.MODES) do
+      root:CreateRadio(entry[2], function (mode) return Whispers:GetMode() == mode end, function (mode)
+        Whispers:SetMode(mode)
+        -- (the icon goes away with the windows: how to get them back)
+        if mode == "tabs" or mode == "general" then
+          print("|cffdfba69Glass Forever|r: whispers now show in "
+            ..(mode == "tabs" and "chat tabs" or "General")..". To change it: /glass > Whispers.")
+        end
+        return _G.MenuResponse and _G.MenuResponse.CloseAll
+      end, entry[1])
+    end
+  end)
 end
 
 function Whispers:OnEnable()
