@@ -2,7 +2,7 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
-## Next version
+## 1.3.3-forever (2026-12-23)
 
 ### Added
 - "Single chat tab" in "Show whispers in": one Whispers tab for all conversations, created on request (`Whispers.lua`, `DefaultTabs.lua`).

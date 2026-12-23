@@ -12,6 +12,19 @@ local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
 -- luacheck: push ignore 631
 local CHANGELOG = {
   {
+    name = "1.3.3-forever",
+    items = {[[
+What's new
+
+- New "Single chat tab" option for whispers: one Whispers tab for all conversations.
+- Clearer names in the "Show whispers in" list.
+
+Bug fixes
+
+- Fixed new tabs starting with messages from a closed tab.
+]]},
+  },
+  {
     name = "1.3.2-forever",
     items = {[[
 What's new
