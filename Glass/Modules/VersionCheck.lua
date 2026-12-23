@@ -10,12 +10,13 @@ local InCombatLockdown = InCombatLockdown
 local IsInGroup = IsInGroup
 local IsInGuild = IsInGuild
 local IsInRaid = IsInRaid
+local LE_PARTY_CATEGORY_HOME = LE_PARTY_CATEGORY_HOME
 local LE_PARTY_CATEGORY_INSTANCE = LE_PARTY_CATEGORY_INSTANCE
 -- luacheck: pop
 
 local PREFIX = "GlassForever"
 local SEND_EVERY = 60  -- at most one announcement a minute
-local REPLY_EVERY = 300 -- at most one reply to the same player in 5 minutes
+local REPLY_EVERY = 60 -- at most one reply a minute in each channel
 
 ----
 -- VersionCheck Module
@@ -23,8 +24,10 @@ local REPLY_EVERY = 300 -- at most one reply to the same player in 5 minutes
 -- Addons can't look up new versions online, so players tell each other:
 -- Glass Forever quietly says its version to the guild and the group (addon
 -- messages, not shown in chat). If someone has a newer one, a message in chat
--- says so, once per session. Someone with an older one gets told our version
--- back, so the news spreads.
+-- says so, once per session. When someone has an older one, ours is said in
+-- the same channel, so the news spreads. (Never as a whisper: the game answers
+-- "No player named ..." in the chat for names with your own realm, as it gives
+-- them here, and for players who left meanwhile)
 
 -- "0.13.0-forever" -> 0, 13, 0. Only versions named the current way count.
 local function Parse(version)
@@ -43,9 +46,9 @@ local function Newer(a, b)
   return a3 > b3
 end
 
-local function Send(channel, target)
+local function Send(channel)
   if InCombatLockdown() then return end
-  pcall(C_ChatInfo.SendAddonMessage, PREFIX, "V:" .. Core.Version, channel, target)
+  pcall(C_ChatInfo.SendAddonMessage, PREFIX, "V:" .. Core.Version, channel)
 end
 
 local lastSent = 0
@@ -62,27 +65,47 @@ local function Announce()
   end
 end
 
+-- The channels a reply can go to, and whether you're still in them
+local CHANNELS = {
+  GUILD = function () return IsInGuild() end,
+  PARTY = function () return IsInGroup(LE_PARTY_CATEGORY_HOME) end,
+  RAID = function () return IsInRaid(LE_PARTY_CATEGORY_HOME) end,
+  INSTANCE_CHAT = function () return IsInGroup(LE_PARTY_CATEGORY_INSTANCE) end,
+}
+
 local notified = false
-local replied = {}
+local waiting = {}   -- replies about to be sent, by channel
+local lastReply = {}
 
-local function OnMessage(prefix, message, _, sender)
+-- A few seconds later, not the same for everyone: the first to reply is
+-- enough, the others hear it and stay quiet (OnMessage)
+local function Reply(channel)
+  if waiting[channel] or not CHANNELS[channel] then return end
+  waiting[channel] = true
+  local wait = math.max(0, (lastReply[channel] or -REPLY_EVERY) + REPLY_EVERY - GetTime())
+  C_Timer.After(wait + 1 + math.random() * 6, function ()
+    if not waiting[channel] then return end
+    waiting[channel] = nil
+    if not CHANNELS[channel]() then return end
+    lastReply[channel] = GetTime()
+    Send(channel)
+  end)
+end
+
+local function OnMessage(prefix, message, channel)
   if prefix ~= PREFIX then return end
-  if issecretvalue and (issecretvalue(message) or issecretvalue(sender)) then return end
+  if issecretvalue and (issecretvalue(message) or issecretvalue(channel)) then return end
   local version = type(message) == "string" and message:match("^V:(.+)$")
-  if not version then return end
+  if not version or not channel then return end
 
-  if Newer(version, Core.Version) then
-    if not notified then
-      notified = true
-      Utils.notify("there's a new version (" .. version .. "). Update it on CurseForge.")
-    end
-  elseif Newer(Core.Version, version) and sender then
-    -- Theirs is older: tell them ours (not too often)
-    local now = GetTime()
-    if not replied[sender] or now - replied[sender] > REPLY_EVERY then
-      replied[sender] = now
-      Send("WHISPER", sender)
-    end
+  if Newer(Core.Version, version) then
+    Reply(channel)
+    return
+  end
+  if Parse(version) then waiting[channel] = nil end -- (ours or newer: already said)
+  if Newer(version, Core.Version) and not notified then
+    notified = true
+    Utils.notify("there's a new version (" .. version .. "). Update it on CurseForge.")
   end
 end
 

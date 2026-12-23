@@ -11,6 +11,7 @@ Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were 
 - The name on a separate window's tab is in the middle again after login or `/reload` (#6, thanks to Anemun) (`ChatTab.lua`).
 - Short channel names also work in separate windows (#2) (`SlidingMessageFrame.lua`, `TextProcessing.lua`).
 - A window taken out of the chat with "Undock Window" keeps its place after login or `/reload`, instead of coming back over the chat (`UIManager.lua`).
+- The version check no longer causes "No player named ... is currently playing" messages (`VersionCheck.lua`).
 
 ## 1.3.1-forever (2026-12-18)
 
