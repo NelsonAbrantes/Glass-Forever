@@ -137,6 +137,7 @@ Core.defaults = {
     keepHistory = true,
     whisperWindows = true, -- whispers in their own windows (an envelope by the tab bar), not in the chat
     whisperOneWindow = false, -- one whisper window with a tab for each person
+    whisperSingleTab = false, -- (windows off) all whispers in one chat tab instead of General
     whisperTabs = false, -- whispers also in the tabs set to show them (never General), besides their windows
     whisperIconSize = 20,
     whisperListOpacity = 0.7, -- the background of the icon's list

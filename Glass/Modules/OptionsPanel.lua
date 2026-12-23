@@ -509,8 +509,9 @@ local function BuildWhispers(category, layout)
     function () return Whispers:GetMode() end,
     function (value) Whispers:SetMode(value) end
   )
+  Whispers.modeSetting = modeSetting
   Dropdown(category, modeSetting, function () return Whispers.MODES end,
-    "Where whispers are shown.\nSeparate windows: one window per person.\nOne window: a single window with a tab per person. Right-click a tab for the player menu, middle-click to close it, and use the mouse wheel to scroll through the tabs.\nChat tabs: one chat tab per person.\nGeneral chat: together with the other messages.\nWith the windows, an icon next to the tab bar shows how many conversations have unread messages: click it for the list, right-click it to change this option.")
+    "Choose where whispers appear.\n\nSeparate windows: a window for each conversation.\nSingle window: one window with a tab for each conversation. Right-click a tab for the player menu, middle-click to close it, and use the mouse wheel to scroll through the tabs.\nSeparate chat tabs: a chat tab for each conversation, opened when a whisper arrives or is sent.\nGeneral chat: together with the other messages.\nSingle chat tab: one Whispers tab for all conversations.\n\nWhile the windows are in use, an icon next to the tab bar shows the unread conversations. Click it for the list, or right-click it to change this option.")
 
   -- Options that only do something with some of the choices
   local function OnlyWith(initializer, ...)

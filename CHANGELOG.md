@@ -2,6 +2,17 @@
 
 Versions are named `X.Y.Z-forever`. The fork uses its own numbering: `0.x` were the beta versions, `1.0.0-forever` is the first stable release.
 
+## Next version
+
+### Added
+- "Single chat tab" in "Show whispers in": one Whispers tab for all conversations, created on request (`Whispers.lua`, `DefaultTabs.lua`).
+
+### Changed
+- Clearer names in "Show whispers in": Separate windows, Single window, Separate chat tabs, General chat, Single chat tab (`Whispers.lua`, `OptionsPanel.lua`).
+
+### Fixed
+- Tabs created by Glass no longer start with the messages of a closed tab (`History.lua`, `DefaultTabs.lua`).
+
 ## 1.3.2-forever (2026-12-23)
 
 ### Added

@@ -82,6 +82,13 @@ local function Lines(smf)
   return CleanUp(lines)
 end
 
+-- A tab Glass has just made, before the reload (DefaultTabs.lua): what's left
+-- from a closed one that used the same game window isn't its history
+local forgotten = {}
+function History:Forget(chatFrame)
+  forgotten[chatFrame:GetName()] = true
+end
+
 local function Save()
   local history = {}
   local whisperTabs = {}
@@ -90,7 +97,7 @@ local function Save()
   if Core.db.profile.keepHistory ~= false then
     for _, smf in pairs(GetFrames()) do
       local chatFrame = smf.chatFrame
-      if chatFrame and smf.state and not smf.state.isCombatLog then
+      if chatFrame and smf.state and not smf.state.isCombatLog and not forgotten[chatFrame:GetName()] then
         local lines = Lines(smf)
         if #lines > 0 then
           history[chatFrame:GetName()] = lines

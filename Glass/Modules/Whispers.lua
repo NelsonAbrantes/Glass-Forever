@@ -100,8 +100,12 @@ function Whispers:ShowsInTab(chatFrame)
 end
 
 function Whispers:HidesLine(chatFrame, text, id)
-  if not enabled or not Readable(id) or id == nil or not Readable(text) then return false end
-  if self:ShowsInTab(chatFrame) then return false end
+  if not Readable(id) or id == nil or not Readable(text) then return false end
+  if enabled then
+    if self:ShowsInTab(chatFrame) then return false end
+  elseif not Profile().whisperSingleTab or chatFrame ~= _G.DEFAULT_CHAT_FRAME then
+    return false
+  end
   if not whisperIDs then
     whisperIDs = {}
     local info = _G.ChatTypeInfo
@@ -111,7 +115,9 @@ function Whispers:HidesLine(chatFrame, text, id)
       end
     end
   end
-  return whisperIDs[id] == true
+  if not whisperIDs[id] then return false end
+  -- (all whispers in one chat tab: General leaves them out while it has one)
+  return enabled or (self:GetMode() == "tab" and Core:GetModule("DefaultTabs"):HasWhisperTab())
 end
 
 ----
@@ -2796,21 +2802,22 @@ end
 ---
 -- Where whispers show (Options > Whispers, and the icon's right click menu):
 -- "separate": a window for each person, "one": one window with tabs,
--- "tabs": a chat tab for each person, "general": in the General tab. The last
--- two are the game's own option, so they're read from it.
+-- "tabs": a chat tab for each person, "tab": one chat tab for all, "general":
+-- in the General tab. "tabs" is the game's own option, so it's read from it.
 function Whispers:GetMode()
   local profile = Profile()
   if profile.whisperWindows ~= false then
     return profile.whisperOneWindow and "one" or "separate"
   end
-  return GetCVar and GetCVar("whisperMode") == "inline" and "general" or "tabs"
+  if GetCVar and GetCVar("whisperMode") ~= "inline" then return "tabs" end
+  return profile.whisperSingleTab and "tab" or "general"
 end
 
-function Whispers:SetMode(mode)
-  if mode == self:GetMode() then return end
+local function ApplyMode(mode)
   local profile = Profile()
   local windows = mode == "separate" or mode == "one"
   local one = mode == "one"
+  profile.whisperSingleTab = mode == "tab"
   if windows and (profile.whisperOneWindow and true or false) ~= one then
     profile.whisperOneWindow = one
     Core:Dispatch(Constants.ACTIONS.UpdateConfig("whisperOneWindow"))
@@ -2824,7 +2831,7 @@ function Whispers:SetMode(mode)
   -- "Both" are tabs either way)
   for _, cvar in ipairs(CVARS) do
     local inline = GetCVar(cvar) == "inline"
-    if mode == "general" and not inline then
+    if mode ~= "tabs" and not inline then
       pcall(SetCVar, cvar, "inline")
     elseif mode == "tabs" and inline then
       pcall(SetCVar, cvar, "popout")
@@ -2832,12 +2839,37 @@ function Whispers:SetMode(mode)
   end
 end
 
+-- "tab" with no such tab yet asks first (DefaultTabs.lua: the interface has to
+-- reload) and changes only then. False when nothing changed for now.
+function Whispers:SetMode(mode)
+  local DefaultTabs = Core:GetModule("DefaultTabs")
+  DefaultTabs:CloseWhisperDialog()
+  if mode == self:GetMode() then return true end
+  if mode == "tab" and not DefaultTabs:HasWhisperTab() then
+    local function Refresh()
+      -- (the options, if open, show the choice still in use)
+      if self.modeSetting and self.modeSetting.NotifyUpdate then self.modeSetting:NotifyUpdate() end
+    end
+    if not DefaultTabs:OfferWhisperTab(function () ApplyMode("tab") end, Refresh) then
+      print("|cffdfba69Glass Forever|r: all chat windows are in use. Close one to create the Whispers tab.")
+      C_Timer.After(0, Refresh)
+    end
+    return false
+  end
+  ApplyMode(mode)
+  return true
+end
+
 Whispers.MODES = {
   { "separate", "Separate windows" },
-  { "one", "One window" },
-  { "tabs", "Chat tabs" },
+  { "one", "Single window" },
+  { "tabs", "Separate chat tabs" },
   { "general", "General chat" },
+  -- (last: it may ask first, and the options' arrows couldn't get past it)
+  { "tab", "Single chat tab" },
 }
+
+local PLACES = { tabs = "separate chat tabs", tab = "the Whispers tab", general = "General" }
 
 -- The icon's right click menu: the same choice as in the options
 function Whispers:OpenModeMenu(owner)
@@ -2845,11 +2877,10 @@ function Whispers:OpenModeMenu(owner)
     root:CreateTitle("Show whispers in")
     for _, entry in ipairs(Whispers.MODES) do
       root:CreateRadio(entry[2], function (mode) return Whispers:GetMode() == mode end, function (mode)
-        Whispers:SetMode(mode)
         -- (the icon goes away with the windows: how to get them back)
-        if mode == "tabs" or mode == "general" then
-          print("|cffdfba69Glass Forever|r: whispers now show in "
-            ..(mode == "tabs" and "chat tabs" or "General")..". To change it: /glass > Whispers.")
+        if Whispers:SetMode(mode) and PLACES[mode] then
+          print("|cffdfba69Glass Forever|r: whispers now appear in "..PLACES[mode]
+            ..". To change this: /glass > Whispers.")
         end
         return _G.MenuResponse and _G.MenuResponse.CloseAll
       end, entry[1])
