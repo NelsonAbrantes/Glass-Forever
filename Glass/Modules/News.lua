@@ -12,6 +12,22 @@ local OPEN_NEWS = Constants.EVENTS.OPEN_NEWS
 -- luacheck: push ignore 631
 local CHANGELOG = {
   {
+    name = "1.3.2-forever",
+    items = {[[
+What's new
+
+- One list to choose where whispers show: separate windows, one window, chat tabs or General chat.
+- The same choice in the right-click menu of the whisper icon.
+
+Bug fixes
+
+- Fixed repeated "No player named ..." messages.
+- Fixed separate windows moving back over the chat after login.
+- Fixed the tab name position in separate windows.
+- Short channel names now also work in separate windows.
+]]},
+  },
+  {
     name = "1.3.1-forever",
     items = {[[
 What's new

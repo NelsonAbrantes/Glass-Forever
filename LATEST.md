@@ -1,13 +1,13 @@
-# 1.3.1-forever (2026-12-18)
+# 1.3.2-forever (2026-12-23)
 
 What's new
 
-- Option to hide the Combat Log and its tab.
-- Whispers written while the game blocks chat in combat are sent afterwards.
-- Player menu on names inside whisper windows.
+- One list to choose where whispers show: separate windows, one window, chat tabs or General chat.
+- The same choice in the right-click menu of the whisper icon.
 
 Bug fixes
 
-- Fixed blocked action errors with the controller interface.
-- Fixed whisper tab names disappearing after selecting a tab.
-- Fixed the fade at the top of the chat with hidden messages.
+- Fixed repeated "No player named ..." messages.
+- Fixed separate windows moving back over the chat after login.
+- Fixed the tab name position in separate windows.
+- Short channel names now also work in separate windows.
